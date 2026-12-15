@@ -70,6 +70,13 @@ export interface VendorMapping {
    * choice is genuinely arguable, so its presence means something.
    */
   note?: string;
+  /**
+   * Other products of the same vendor that a student could fairly put in this
+   * box, each with why it is not the default. A box labelled "database" can
+   * be RDS or Aurora, and naming only one would teach that the other does not
+   * exist. Shown beneath the note; never changes the simulation.
+   */
+  alsoSold?: readonly { product: string; note: string }[];
   /** Sizes worth offering. Absent where the vendor does not expose sizing. */
   sizes?: VendorSize[];
   /**

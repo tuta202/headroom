@@ -43,13 +43,18 @@ zone and zone b carries everything:
   component inside it crashes at once (clients excluded).
 - **Two zone examples.** `Two availability zones` (a balancer in front of a server per zone) and
   `A Multi-AZ database` (a primary, a standby and a switch with a failover gap).
-- **Three zone challenges**, each pinned by a test that fails as handed over and passes with the
+- **Four challenges**, each pinned by a test that fails as handed over and passes with the
   change its lesson names:
   - _Survive a zone_: shorten the health check so a dead zone stops taking requests.
   - _Size the zone that is left_: each zone has to carry the whole load.
   - _Fail over the database_: a standby has to be as big as the primary it replaces.
+  - _Raise the ceiling_: an Auto Scaling group stops at its maximum, so a faster autoscaler does
+    not help when the load needs more machines than it is allowed.
 - **AWS names** for the autoscaler (EC2 Auto Scaling), the region switch (Route 53 failover, and
   the Multi-AZ standby), and the retry queue (SQS dead-letter queue).
+- **DynamoDB and Aurora.** The sharded store is named DynamoDB, with its published per-partition
+  ceiling (3,000 read and 1,000 write units a second) in the note. The database and the read
+  replica list Aurora beside RDS, with the cluster shape and typical failover AWS publishes.
 
 ## Run it
 
@@ -81,12 +86,12 @@ npm run build
   A consumer slower than the queue's timeout is redelivered, which is the visibility timeout
   failure; that is a measured behaviour of the existing retry queue, not a separate setting.
 - Database failover is a switch with a configurable gap, not a replication protocol.
-- No Auto Scaling challenge yet: with steady load the autoscaler's ceiling and lag did not give a
-  clean pass and fail, so none was written rather than a wrong one.
+- DynamoDB's provisioned and on-demand capacity, adaptive capacity and throttling errors are not
+  modelled: a shard is a partition with a fixed number of slots. A replica does not take over from
+  a failed primary, so Aurora's replica failover is described, not simulated.
 
 ## Roadmap
 
-- An Auto Scaling brief once it can be measured cleanly.
 - More SAA style briefs: decoupling with a queue, caching in front of RDS, and read replicas
   against a Multi-AZ standby.
 - Visibility timeout, FIFO and filter policies if they turn out to matter for the questions people

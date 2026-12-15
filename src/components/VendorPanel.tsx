@@ -43,6 +43,15 @@ export function VendorPanel({ nodeId, kind, config, onChange }: VendorPanelProps
       <p className="label vp-eyebrow">On {vendor.label}</p>
       <p className="vp-product">{mapping.product}</p>
       {mapping.note && <p className="vp-note">{mapping.note}</p>}
+      {mapping.alsoSold && mapping.alsoSold.length > 0 && (
+        <ul className="vp-also" aria-label={`Other ${vendor.label} products for this`}>
+          {mapping.alsoSold.map((a) => (
+            <li key={a.product}>
+              <span className="vp-also-name">{a.product}.</span> {a.note}
+            </li>
+          ))}
+        </ul>
+      )}
 
       {sizes.length > 0 && (
         <>

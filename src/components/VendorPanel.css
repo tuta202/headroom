@@ -25,6 +25,7 @@
 }
 
 .vp-note,
+.vp-also,
 .vp-derived,
 .vp-source {
   margin: 0;
@@ -77,4 +78,19 @@
 
 .vp-source a {
   color: var(--accent);
+}
+
+/* Other products that fit the same box. A plain list under the note, set in
+   the same dim body text: it is reference, not a control. */
+.vp-also {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.vp-also-name {
+  color: var(--text);
+  font-weight: var(--fw-med);
 }

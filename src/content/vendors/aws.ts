@@ -133,6 +133,42 @@ export const RDS_MAX_CONNECTIONS_FORMULA = {
   source: 'https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Limits.html',
 } as const;
 
+/**
+ * DynamoDB's published per-partition ceiling.
+ *
+ * AWS states that one partition serves at most 3,000 read request units and
+ * 1,000 write request units a second, and that the same ceiling holds for a
+ * single hot item. Adaptive capacity moves spare throughput to a hot
+ * partition and burst capacity keeps up to five minutes of unused throughput,
+ * but neither lifts the ceiling. The simulator's shard is a partition with a
+ * fixed slot count, so it is stricter than this: a real table rides out a hot
+ * key for longer before the ceiling is reached.
+ */
+export const DYNAMODB_PARTITION_LIMITS = {
+  readUnitsPerSecond: 3000,
+  writeUnitsPerSecond: 1000,
+  burstSeconds: 300,
+  source:
+    'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/burst-adaptive-capacity.html',
+} as const;
+
+/**
+ * Aurora's published shape, from the Aurora FAQ and its availability page.
+ *
+ * Data is kept in a cluster volume copied six ways across three Availability
+ * Zones. A cluster takes one to 15 replicas, which read that same volume.
+ * AWS gives failover as typically within 30 seconds, and replica lag in the
+ * tens of milliseconds. All three are AWS's wording for typical behaviour,
+ * not guarantees.
+ */
+export const AURORA_CLUSTER = {
+  copies: 6,
+  availabilityZones: 3,
+  maxReplicas: 15,
+  typicalFailoverSeconds: 30,
+  source: 'https://aws.amazon.com/rds/aurora/faqs/',
+} as const;
+
 export const AWS: Vendor = {
   id: 'aws',
   label: 'AWS',
@@ -210,7 +246,17 @@ export const AWS: Vendor = {
 
     db: {
       product: 'Amazon RDS',
-      note: 'RDS runs the engine a student already knows, usually PostgreSQL or MySQL. Aurora is the AWS-built alternative and DynamoDB is not relational at all, so neither is the honest default for a box labelled "database". Prices below are PostgreSQL, Single-AZ; Multi-AZ costs more.',
+      note: 'RDS runs the engine a student already knows, usually PostgreSQL or MySQL. Neither of the other two choices below is the honest default for a box labelled "database". Prices below are RDS PostgreSQL, Single-AZ; Multi-AZ costs more.',
+      alsoSold: [
+        {
+          product: 'Amazon Aurora',
+          note: 'AWS-built, MySQL and PostgreSQL compatible. Data sits in a cluster volume copied six ways across three Availability Zones, and a cluster takes one to 15 replicas that all read that same volume. AWS gives failover as typically within 30 seconds. The sizes and prices here are RDS, not Aurora.',
+        },
+        {
+          product: 'Amazon DynamoDB',
+          note: 'Not relational, and not sized by machine. The Sharded store is the box that behaves like it.',
+        },
+      ],
       sizes: [
         {
           name: 'db.t4g.micro',
@@ -410,11 +456,23 @@ export const AWS: Vendor = {
     replica: {
       product: 'Amazon RDS read replica',
       note: 'Not a separate product. A replica is an RDS instance sized on its own, so the `db` sizes apply.',
+      alsoSold: [
+        {
+          product: 'Amazon Aurora replica',
+          note: 'Reads the cluster volume instead of keeping its own copy of the data, so AWS puts its lag in the tens of milliseconds, and it is also a failover target. Here the lag is a setting you choose, and a replica does not take over from a failed primary.',
+        },
+      ],
     },
 
     shard: {
-      product: 'Amazon RDS',
-      note: 'AWS sells no sharding product for RDS. A shard is one more independent RDS instance and the application decides what goes where, which is the point worth teaching.',
+      product: 'Amazon DynamoDB',
+      note: 'A DynamoDB table is split into partitions by key, which is what a shard is here. AWS states that one partition serves at most 3,000 read units and 1,000 write units a second, and that a single hot item gets no more than that, so one hot key meets a ceiling that more partitions cannot raise. Adaptive capacity and burst capacity let a real table ride out a hot key for longer than this model does, but they do not lift the ceiling. Provisioned and on-demand capacity are not modelled.',
+      alsoSold: [
+        {
+          product: 'Amazon RDS or Aurora, sharded by the application',
+          note: 'AWS sells no sharding product for them. A shard is one more independent database and the application decides what goes where, which is the point worth teaching.',
+        },
+      ],
     },
 
     edgecompute: {
@@ -429,7 +487,7 @@ export const AWS: Vendor = {
 
     region: {
       product: 'Amazon Route 53 (failover routing)',
-      note: 'Health-checked DNS failover between endpoints, so a cutover takes the time to detect the failure plus DNS caching, never zero. It also stands in for RDS Multi-AZ: the standby takes over by itself, after a gap in which nothing is served. AWS documents that gap as typically under 35 seconds for a Multi-AZ DB cluster and about one to two minutes for a Multi-AZ DB instance.',
+      note: 'Health-checked DNS failover between endpoints, so a cutover takes the time to detect the failure plus DNS caching, never zero. It also stands in for RDS Multi-AZ: the standby takes over by itself, after a gap in which nothing is served. AWS documents that gap as typically under 35 seconds for a Multi-AZ DB cluster and about one to two minutes for a Multi-AZ DB instance, and gives Aurora failover as typically within 30 seconds.',
     },
 
     retryqueue: {
