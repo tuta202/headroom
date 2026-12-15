@@ -118,3 +118,37 @@ describe('monitoring names', () => {
     expect(rds?.reading).toContain('not CPU');
   });
 });
+
+describe('other products offered for a box', () => {
+  const names = (kind: keyof typeof AWS.kinds) =>
+    (AWS.kinds[kind]?.alsoSold ?? []).map((a) => a.product).join(' | ');
+
+  it('lists the container, batch and integration products beside the ones modelled', () => {
+    expect(names('service')).toContain('Fargate');
+    expect(names('worker')).toContain('AWS Batch');
+    expect(names('queue')).toContain('Amazon MQ');
+    expect(names('pubsub')).toContain('EventBridge');
+    expect(names('streambroker')).toContain('MSK');
+    expect(names('lambda')).toContain('Step Functions');
+  });
+
+  it('lists the other load balancers and the accelerator', () => {
+    const lb = names('lb');
+    expect(lb).toContain('Network Load Balancer');
+    expect(lb).toContain('Gateway Load Balancer');
+    expect(lb).toContain('Global Accelerator');
+  });
+
+  it('lists the other databases beside RDS and DynamoDB', () => {
+    expect(names('db')).toContain('Aurora Serverless v2');
+    expect(names('db')).toContain('DocumentDB');
+    expect(names('db')).toContain('Redshift');
+    expect(names('shard')).toContain('Keyspaces');
+  });
+
+  it('says plainly where an offered product is not modelled', () => {
+    const sls = AWS.kinds.db?.alsoSold?.find((a) => a.product.includes('Serverless'));
+    expect(sls?.note).toContain('no database that resizes itself');
+    expect(AWS.kinds.region?.note).toContain('only failover is modelled');
+  });
+});

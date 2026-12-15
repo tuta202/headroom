@@ -182,6 +182,20 @@ export const AWS: Vendor = {
     lb: {
       product: 'Elastic Load Balancing (Application Load Balancer)',
       short: 'Application Load Balancer',
+      alsoSold: [
+        {
+          product: 'Network Load Balancer',
+          note: 'Works at the connection level, layer 4, and suits TCP traffic that needs extreme performance. The balancer here is the HTTP one.',
+        },
+        {
+          product: 'Gateway Load Balancer',
+          note: 'Deploys, scales and runs third-party virtual network appliances. It is for inspecting traffic, not for sharing it between application servers.',
+        },
+        {
+          product: 'AWS Global Accelerator',
+          note: 'Gives two static anycast IP addresses as the fixed entry point in front of load balancer, EC2 or Elastic IP endpoints, in one or more regions. It works at layer 4.',
+        },
+      ],
       metrics: {
         source:
           'https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html',
@@ -219,6 +233,16 @@ export const AWS: Vendor = {
     service: {
       product: 'Amazon EC2',
       short: 'EC2',
+      alsoSold: [
+        {
+          product: 'Amazon ECS, Amazon EKS and AWS Fargate',
+          note: 'Containers can run on EC2 or on Fargate, which is serverless compute for containers and works with both ECS and EKS, so there is no machine to size. EKS is managed Kubernetes. Fargate bills for the vCPU, memory and storage the containers ask for. Here a container service is the same box with the same slots.',
+        },
+        {
+          product: 'AWS Elastic Beanstalk',
+          note: 'Deploys a web application and sets up the provisioning, load balancing, auto scaling and health monitoring around it. It is a way of creating these boxes, not a different kind of box.',
+        },
+      ],
       note: 'The instance a student pictures when they say "a server". ECS, EKS and App Runner all schedule onto the same hardware, so the sizes below are what any of them ultimately buy.',
       sizes: [
         {
@@ -305,6 +329,18 @@ export const AWS: Vendor = {
       },
       note: 'RDS runs the engine a student already knows, usually PostgreSQL or MySQL. Neither of the other two choices below is the honest default for a box labelled "database". Prices below are RDS PostgreSQL, Single-AZ; Multi-AZ costs more.',
       alsoSold: [
+        {
+          product: 'Amazon Aurora Serverless v2',
+          note: 'Capacity is measured in Aurora capacity units, about 2 GiB of memory each with matching CPU and networking, and moves in steps as small as 0.5 unit, usually without a pause. The simulator has no database that resizes itself: set the slots by hand.',
+        },
+        {
+          product: 'Amazon DocumentDB',
+          note: 'A managed document database with MongoDB compatibility, for data that is documents rather than rows.',
+        },
+        {
+          product: 'Amazon Redshift',
+          note: 'A managed data warehouse for analytics over large data, which is a different workload from request and response traffic.',
+        },
         {
           product: 'Amazon Aurora',
           note: 'AWS-built, MySQL and PostgreSQL compatible. Data sits in a cluster volume copied six ways across three Availability Zones, and a cluster takes one to 15 replicas that all read that same volume. AWS gives failover as typically within 30 seconds. The sizes and prices here are RDS, not Aurora.',
@@ -463,6 +499,12 @@ export const AWS: Vendor = {
     queue: {
       product: 'Amazon SQS',
       short: 'SQS',
+      alsoSold: [
+        {
+          product: 'Amazon MQ',
+          note: 'Managed ActiveMQ and RabbitMQ brokers, for applications that already speak those protocols. SQS is the simpler choice when nothing needs them.',
+        },
+      ],
       metrics: {
         source:
           'https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html',
@@ -488,6 +530,12 @@ export const AWS: Vendor = {
     worker: {
       product: 'Amazon EC2',
       short: 'EC2',
+      alsoSold: [
+        {
+          product: 'AWS Batch',
+          note: 'Runs batch jobs and provisions the compute for them itself, on Fargate, on EC2 including Spot, or on EKS. A worker draining a queue is the nearest picture of it here.',
+        },
+      ],
       note: 'A worker is a server that reads from a queue instead of from a socket, so it is the same EC2 hardware as a service. Sizes are shared with `service` rather than repeated, because repeating them would let the two drift.',
       sizesFrom: 'service',
     },
@@ -500,6 +548,12 @@ export const AWS: Vendor = {
     objectstore: {
       product: 'Amazon S3',
       short: 'S3',
+      alsoSold: [
+        {
+          product: 'Amazon EBS, EFS and FSx',
+          note: 'Block and file storage that attaches to servers. A server’s disk is not a part in the simulator, so none of them is modelled.',
+        },
+      ],
     },
 
     searchindex: {
@@ -533,6 +587,12 @@ export const AWS: Vendor = {
     streambroker: {
       product: 'Amazon Kinesis Data Streams',
       short: 'Kinesis Data Streams',
+      alsoSold: [
+        {
+          product: 'Amazon MSK',
+          note: 'Managed Apache Kafka. Choose it when the lesson depends on Kafka itself rather than on partitioned streaming.',
+        },
+      ],
       metrics: {
         source:
           'https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html',
@@ -551,6 +611,12 @@ export const AWS: Vendor = {
     pubsub: {
       product: 'Amazon SNS',
       short: 'SNS',
+      alsoSold: [
+        {
+          product: 'Amazon EventBridge event bus',
+          note: 'An event bus receives events and delivers them to zero or more targets, according to rules that match the event. SNS fans every message out to every subscriber; a bus decides who gets which.',
+        },
+      ],
       note: 'Fan-out to subscribers, as against SQS, which is one queue drained by one consumer group. The pair is usually taught together.',
     },
 
@@ -569,6 +635,12 @@ export const AWS: Vendor = {
     lambda: {
       product: 'AWS Lambda',
       short: 'Lambda',
+      alsoSold: [
+        {
+          product: 'AWS Step Functions',
+          note: 'Coordinates the parts of an application as visual workflows. It does the sequencing, not the work, so the work still sits in the functions or servers it calls.',
+        },
+      ],
       metrics: {
         source:
           'https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html',
@@ -663,6 +735,10 @@ export const AWS: Vendor = {
       note: 'A DynamoDB table is split into partitions by key, which is what a shard is here. AWS states that one partition serves at most 3,000 read units and 1,000 write units a second, and that a single hot item gets no more than that, so one hot key meets a ceiling that more partitions cannot raise. Adaptive capacity and burst capacity let a real table ride out a hot key for longer than this model does, but they do not lift the ceiling. Provisioned and on-demand capacity are not modelled.',
       alsoSold: [
         {
+          product: 'Amazon Keyspaces',
+          note: 'Serverless and compatible with Apache Cassandra, and scales tables up and down with traffic. As with a DynamoDB table, a key decides which partition takes a request.',
+        },
+        {
           product: 'Amazon RDS or Aurora, sharded by the application',
           note: 'AWS sells no sharding product for them. A shard is one more independent database and the application decides what goes where, which is the point worth teaching.',
         },
@@ -684,7 +760,7 @@ export const AWS: Vendor = {
     region: {
       product: 'Amazon Route 53 (failover routing)',
       short: 'Route 53 failover',
-      note: 'Health-checked DNS failover between endpoints, so a cutover takes the time to detect the failure plus DNS caching, never zero. It also stands in for RDS Multi-AZ: the standby takes over by itself, after a gap in which nothing is served. AWS documents that gap as typically under 35 seconds for a Multi-AZ DB cluster and about one to two minutes for a Multi-AZ DB instance, and gives Aurora failover as typically within 30 seconds.',
+      note: 'Health-checked DNS failover between endpoints, so a cutover takes the time to detect the failure plus DNS caching, never zero. It also stands in for RDS Multi-AZ: the standby takes over by itself, after a gap in which nothing is served. AWS documents that gap as typically under 35 seconds for a Multi-AZ DB cluster and about one to two minutes for a Multi-AZ DB instance, and gives Aurora failover as typically within 30 seconds. Route 53 has other routing policies besides failover; only failover is modelled.',
     },
 
     retryqueue: {
