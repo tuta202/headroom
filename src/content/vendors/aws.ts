@@ -422,6 +422,21 @@ export const AWS: Vendor = {
       note: 'Two options run at the edge. CloudFront Functions is the light one, for header and URL work at the point of presence; Lambda@Edge runs longer and costs more.',
     },
 
+    autoscaler: {
+      product: 'Amazon EC2 Auto Scaling',
+      note: 'An Auto Scaling group with a target tracking policy is this node: it holds average utilisation near a target by adding and removing instances. A new instance is not counted until its instance warmup has passed, which is the lag the simulator shows after a scale-up.',
+    },
+
+    region: {
+      product: 'Amazon Route 53 (failover routing)',
+      note: 'Health-checked DNS failover between endpoints, so a cutover takes the time to detect the failure plus DNS caching, never zero. It also stands in for RDS Multi-AZ: the standby takes over by itself, after a gap in which nothing is served. AWS documents that gap as typically under 35 seconds for a Multi-AZ DB cluster and about one to two minutes for a Multi-AZ DB instance.',
+    },
+
+    retryqueue: {
+      product: 'Amazon SQS dead-letter queue',
+      note: 'A source queue with a redrive policy moves a message here after it has been received `maxReceiveCount` times without being deleted. The retry budget and the dead-letter shelf in the simulator are those two settings.',
+    },
+
     transcoder: {
       product: 'AWS Elemental MediaConvert',
       note: 'The file-based transcoder, which is the batch "convert this upload" job. MediaLive is the live-stream counterpart. Elastic Transcoder is the previous generation.',
