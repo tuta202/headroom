@@ -994,6 +994,28 @@ export const EXAMPLE_TASKS: readonly ExampleTask[] = [
     learned:
       'At 1,200 requests a second the function was limited to 30 at once and refused about a third of them, while the table behind it was a quarter busy. Doubling its concurrency limit cleared it. A serverless system has no servers to add: the limit is a setting, and it has to be set above the load you expect.',
   },
+  {
+    presetId: 'aws-canary',
+    goal: 'See how few requests a bad release reaches when it starts at 5 in 100.',
+    steps: [
+      {
+        text: 'Select Version 2, 5 in 100 and press Glitch.',
+        when: [on(glitched('canary'))],
+        action: { kind: 'select', node: 'canary' },
+        ring: 'canary',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch only the requests sent to version 2 fail.',
+        when: [on(glitched('canary')), atLeast(FAILING, 0.01), below(FAILING, 0.06)],
+        holdMs: HOLD,
+        ring: 'alb',
+        figs: [FIG_FAILING, fig(served('canary'), 'version 2 served')],
+      },
+    ],
+    learned:
+      'About 2.5 in 100 requests failed, the 5 in 100 sent to version 2 times the half of them that it got wrong. Had the balancer sent it half the traffic, about 12 in 100 would have failed, and about 49 in 100 if it had sent it all. A small first step is what keeps a bad release cheap.',
+  },
 ];
 
 const BY_ID: ReadonlyMap<string, ExampleTask> = new Map(

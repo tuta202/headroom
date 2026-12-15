@@ -30,7 +30,7 @@ zone and zone b carries everything:
   amplify, deterministic runs for a given seed.
 - Fault injection on any part or connection, a search that tries to break your design, and
   correctness checks for lost writes, stale reads and double charges.
-- Six real outages to replay and fix, a glossary of 129 terms, and a guided path.
+- Six real outages to replay and fix, a glossary of 131 terms, and a guided path.
 - A vendor mode that names parts as AWS, Google Cloud or Azure products, with published sizes and
   prices (AWS prices read from the AWS Price List API on the date shown).
 

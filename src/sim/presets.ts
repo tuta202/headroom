@@ -4024,6 +4024,53 @@ const awsServerless: Topology = {
   ],
 };
 
+/* ------------------------------------------------------------------ *
+ * AWS reference: a canary release behind a load balancer.
+ *     300 rps -> ALB, 95 : 5 weights -> version 1 (32 slots) and the canary
+ *     (8 slots), 20ms each. With the canary glitching on half its requests
+ *     (the default glitch), measured at seed 42 after the fault:
+ *       5 in 100 sent to it   ~2.5 to 2.7% failing
+ *       50 in 100 sent to it  ~12% failing   (the balancer also weighs load)
+ *       all sent to it        ~49% failing
+ *     The failing share is about the share sent times the error rate, which
+ *     is the whole case for a small first step. The weights are fixed here:
+ *     there is no control for an edge weight on the canvas.
+ * ------------------------------------------------------------------ */
+
+const awsCanary: Topology = {
+  nodes: [
+    node('client', 'client', 'Clients', COL(0), ROW(1), { rps: 300, timeoutMs: 2000 }),
+    node('alb', 'lb', 'ALB', COL(1), ROW(1), {
+      capacity: 256,
+      serviceMs: 1,
+      queueLimit: 256,
+      healthCheckMs: 20000,
+    }),
+    node('stable', 'service', 'Version 1, 95 in 100', COL(2), ROW(0), {
+      capacity: 32,
+      serviceMs: 20,
+      serviceCv: 0.4,
+      queueLimit: 64,
+    }),
+    node('canary', 'service', 'Version 2, 5 in 100', COL(2), ROW(2), {
+      capacity: 8,
+      serviceMs: 20,
+      serviceCv: 0.4,
+      queueLimit: 64,
+    }),
+  ],
+  edges: [edge('client', 'alb'), edge('alb', 'stable', 95), edge('alb', 'canary', 5)],
+  annotations: [
+    note(
+      'ca-note-canary',
+      40,
+      320,
+      'The new version gets 5 in 100 requests first. Make it glitch and only those fail: about 2.5 in 100 instead of the 50 in 100 you would see if every request had gone to it. The small first step is what makes a bad release cheap. The 95 : 5 split is fixed here.',
+      380,
+    ),
+  ],
+};
+
 export const PRESETS: Preset[] = [
   {
     id: 'single-server',
@@ -4144,6 +4191,14 @@ export const PRESETS: Preset[] = [
     description:
       'API Gateway in front of a Lambda function in front of a DynamoDB table. Raise the load until the function refuses requests while the table sits idle, then raise its concurrency limit.',
     topology: awsServerless,
+  },
+  {
+    id: 'aws-canary',
+    name: 'A canary release on AWS',
+    tagline: 'Send 5 percent to the new version first',
+    description:
+      'A load balancer that weights 95 requests to the current version and 5 to the new one. Make the new version fail and see how little of the traffic notices.',
+    topology: awsCanary,
   },
   {
     id: 'multi-region',
