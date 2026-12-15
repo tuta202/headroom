@@ -46,6 +46,12 @@ export function nameFor(kind: NodeKind, vendor: Vendor | null): string {
   return vendor?.kinds[kind]?.product ?? KIND_NAME[kind];
 }
 
+/** The short product name where the vendor has one, else the full name. */
+export function shortNameFor(kind: NodeKind, vendor: Vendor | null): string {
+  const m = vendor?.kinds[kind];
+  return m?.short ?? m?.product ?? KIND_NAME[kind];
+}
+
 /**
  * The sizes on offer for a kind: its own, or the ones it shares through
  * `sizesFrom`. The size picker and the cost total both read this, so a kind

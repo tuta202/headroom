@@ -66,6 +66,12 @@ export interface VendorMapping {
   /** The product name a student would see in the console. */
   product: string;
   /**
+   * The same product in as few words as it is commonly said, for a narrow
+   * rail where the full name truncates ("RDS", not "Amazon RDS"). Absent
+   * means `product` is already short enough.
+   */
+  short?: string;
+  /**
    * Why this product and not the vendor's other one. Present only where the
    * choice is genuinely arguable, so its presence means something.
    */

@@ -13,7 +13,7 @@ import type { KindGroup } from './nodeVisuals';
 import { usePaletteCard } from './PaletteCard';
 import { usePreference } from '../content/preferences';
 import { useVendor } from '../content/vendors/useVendor';
-import { nameFor } from '../content/vendors/lookup';
+import { nameFor, shortNameFor } from '../content/vendors/lookup';
 import type { Vendor } from '../content/vendors/types';
 import { ANN_DND_MIME } from './annotationLayout';
 import { rovingIndex } from './roving';
@@ -609,7 +609,9 @@ export function Palette({ onAdd, onAddAnnotation, armedTool }: PaletteProps) {
                         <span className="pal-names">
                           <span className="pal-name">{KIND_NAME[kind]}</span>
                           {vendor && nameFor(kind, vendor) !== KIND_NAME[kind] && (
-                            <span className="pal-vendor">{nameFor(kind, vendor)}</span>
+                            <span className="pal-vendor" title={nameFor(kind, vendor)}>
+                              {shortNameFor(kind, vendor)}
+                            </span>
                           )}
                         </span>
                       </button>

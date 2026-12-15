@@ -181,11 +181,13 @@ export const AWS: Vendor = {
 
     lb: {
       product: 'Elastic Load Balancing (Application Load Balancer)',
+      short: 'Application Load Balancer',
       note: 'ELB is three products. ALB is the HTTP one and the one a web system design means; NLB is layer 4, and the Classic balancer is previous generation.',
     },
 
     service: {
       product: 'Amazon EC2',
+      short: 'EC2',
       note: 'The instance a student pictures when they say "a server". ECS, EKS and App Runner all schedule onto the same hardware, so the sizes below are what any of them ultimately buy.',
       sizes: [
         {
@@ -246,6 +248,7 @@ export const AWS: Vendor = {
 
     db: {
       product: 'Amazon RDS',
+      short: 'RDS',
       note: 'RDS runs the engine a student already knows, usually PostgreSQL or MySQL. Neither of the other two choices below is the honest default for a box labelled "database". Prices below are RDS PostgreSQL, Single-AZ; Multi-AZ costs more.',
       alsoSold: [
         {
@@ -315,6 +318,7 @@ export const AWS: Vendor = {
 
     cache: {
       product: 'Amazon ElastiCache',
+      short: 'ElastiCache',
       note: "Prices below are the Redis OSS node-hour rate. Valkey is cheaper and Memcached matches Redis, so the engine choice moves the number. The memory figures are AWS's own and are not round: a cache.r6g.large is published as 13.07 GiB, being what is left for data after the node reserves its own.",
       sizes: [
         {
@@ -379,82 +383,99 @@ export const AWS: Vendor = {
 
     queue: {
       product: 'Amazon SQS',
+      short: 'SQS',
       note: 'A queue one consumer drains. Kafka-style fan-out to many independent readers is a different shape and belongs on the stream broker.',
     },
 
     worker: {
       product: 'Amazon EC2',
+      short: 'EC2',
       note: 'A worker is a server that reads from a queue instead of from a socket, so it is the same EC2 hardware as a service. Sizes are shared with `service` rather than repeated, because repeating them would let the two drift.',
       sizesFrom: 'service',
     },
 
     cdn: {
       product: 'Amazon CloudFront',
+      short: 'CloudFront',
     },
 
     objectstore: {
       product: 'Amazon S3',
+      short: 'S3',
     },
 
     searchindex: {
       product: 'Amazon OpenSearch Service',
+      short: 'OpenSearch Service',
     },
 
     timeseriesdb: {
       product: 'Amazon Timestream for InfluxDB',
+      short: 'Timestream for InfluxDB',
       note: 'Timestream now covers time series through managed InfluxDB, which is also the engine a student is most likely to have met.',
     },
 
     graphdb: {
       product: 'Amazon Neptune',
+      short: 'Neptune',
     },
 
     coldstorage: {
       product: 'Amazon S3 Glacier',
+      short: 'S3 Glacier',
       note: 'A storage class of S3 rather than a separate service, chosen because the retrieval delay is the thing being taught.',
     },
 
     vectordb: {
       product: 'Amazon OpenSearch Serverless (vector search collection)',
+      short: 'OpenSearch Serverless',
       note: 'AWS sells no standalone vector database. The nearest purpose-built thing is a vector search collection on OpenSearch Serverless, which is also what Bedrock knowledge bases default to.',
     },
 
     streambroker: {
       product: 'Amazon Kinesis Data Streams',
+      short: 'Kinesis Data Streams',
       note: 'Kinesis is the AWS-native one and shows the shard model plainly. Amazon MSK is the choice if the lesson depends on Kafka itself rather than on partitioned streaming.',
     },
 
     pubsub: {
       product: 'Amazon SNS',
+      short: 'SNS',
       note: 'Fan-out to subscribers, as against SQS, which is one queue drained by one consumer group. The pair is usually taught together.',
     },
 
     websocket: {
       product: 'Amazon API Gateway (WebSocket API)',
+      short: 'API Gateway WebSocket API',
       note: 'A distinct API type from the REST and HTTP ones, because it holds the connection open and bills per connection-minute.',
     },
 
     apigateway: {
       product: 'Amazon API Gateway',
+      short: 'API Gateway',
       note: 'The HTTP API is the cheaper and simpler of the two request/response types; the REST API is the one with the fuller feature set.',
     },
 
     lambda: {
       product: 'AWS Lambda',
+      short: 'Lambda',
     },
 
     cron: {
       product: 'Amazon EventBridge Scheduler',
+      short: 'EventBridge Scheduler',
       note: 'The current scheduling product. EventBridge rules on a schedule expression still work and are what older material shows.',
     },
 
     ratelimiter: {
       product: 'AWS WAF (rate-based rules)',
+      short: 'WAF rate-based rule',
       note: 'Two different products limit rate. WAF drops abusive traffic at the edge, which is what a rate limiter in a diagram usually means; API Gateway usage plans throttle a known caller to a quota.',
     },
 
     replica: {
       product: 'Amazon RDS read replica',
+      short: 'RDS read replica',
       note: 'Not a separate product. A replica is an RDS instance sized on its own, so the `db` sizes apply.',
       alsoSold: [
         {
@@ -466,6 +487,7 @@ export const AWS: Vendor = {
 
     shard: {
       product: 'Amazon DynamoDB',
+      short: 'DynamoDB',
       note: 'A DynamoDB table is split into partitions by key, which is what a shard is here. AWS states that one partition serves at most 3,000 read units and 1,000 write units a second, and that a single hot item gets no more than that, so one hot key meets a ceiling that more partitions cannot raise. Adaptive capacity and burst capacity let a real table ride out a hot key for longer than this model does, but they do not lift the ceiling. Provisioned and on-demand capacity are not modelled.',
       alsoSold: [
         {
@@ -477,26 +499,31 @@ export const AWS: Vendor = {
 
     edgecompute: {
       product: 'Amazon CloudFront Functions',
+      short: 'CloudFront Functions',
       note: 'Two options run at the edge. CloudFront Functions is the light one, for header and URL work at the point of presence; Lambda@Edge runs longer and costs more.',
     },
 
     autoscaler: {
       product: 'Amazon EC2 Auto Scaling',
+      short: 'EC2 Auto Scaling',
       note: 'An Auto Scaling group with a target tracking policy is this node: it holds average utilisation near a target by adding and removing instances. A new instance is not counted until its instance warmup has passed, which is the lag the simulator shows after a scale-up.',
     },
 
     region: {
       product: 'Amazon Route 53 (failover routing)',
+      short: 'Route 53 failover',
       note: 'Health-checked DNS failover between endpoints, so a cutover takes the time to detect the failure plus DNS caching, never zero. It also stands in for RDS Multi-AZ: the standby takes over by itself, after a gap in which nothing is served. AWS documents that gap as typically under 35 seconds for a Multi-AZ DB cluster and about one to two minutes for a Multi-AZ DB instance, and gives Aurora failover as typically within 30 seconds.',
     },
 
     retryqueue: {
       product: 'Amazon SQS dead-letter queue',
+      short: 'SQS dead-letter queue',
       note: "A source queue with a redrive policy moves a message here after it has been received `maxReceiveCount` times without being deleted. The retry budget and the dead-letter shelf in the simulator are those two settings. The queue's timeout plays the part of the visibility timeout: when a consumer takes longer than it, the message is delivered again while the first attempt is still running. Measured here, a worker that needs 800ms behind a 300ms timeout had every message redelivered three times and dead-lettered, and still did the work again each time.",
     },
 
     transcoder: {
       product: 'AWS Elemental MediaConvert',
+      short: 'MediaConvert',
       note: 'The file-based transcoder, which is the batch "convert this upload" job. MediaLive is the live-stream counterpart. Elastic Transcoder is the previous generation.',
     },
   },
