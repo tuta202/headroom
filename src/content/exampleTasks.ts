@@ -917,6 +917,83 @@ export const EXAMPLE_TASKS: readonly ExampleTask[] = [
     learned:
       'With the ledger down, Payment Service finished no payments at all, while Reporting API kept answering about 100 to 140 a second from the replicas.',
   },
+  {
+    presetId: 'aws-three-tier',
+    goal: 'Lose a server, then the database, and see what the cache saves.',
+    steps: [
+      {
+        text: 'Select EC2 in zone a and press Crash.',
+        when: [on(crashed('app-a'))],
+        action: { kind: 'select', node: 'app-a' },
+        ring: 'app-a',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch the health check notice, and zone b take everything.',
+        when: [
+          on(crashed('app-a')),
+          atLeast(served('app-b'), 150),
+          below(FAILING, 0.01),
+        ],
+        holdMs: HOLD,
+        ring: 'app-b',
+        figs: [fig(served('app-b'), 'zone b served'), FIG_FAILING],
+      },
+      {
+        text: 'Now select RDS primary and press Crash.',
+        when: [on(crashed('db-a'))],
+        action: { kind: 'select', node: 'db-a' },
+        ring: 'db-a',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch only the requests the cache could not answer fail.',
+        when: [on(crashed('db-a')), atLeast(FAILING, 0.05), below(FAILING, 0.3)],
+        holdMs: HOLD,
+        ring: 'cache',
+        figs: [FIG_FAILING, fig(served('cache'), 'cache served')],
+      },
+    ],
+    learned:
+      'The dead server cost about 20 seconds in which roughly 60 in 100 requests failed, until the health check pulled it out. The dead database cost 30 seconds but only about 12 in 100 requests failed, because the cache kept answering the reads it had. Every layer has its own gap, and a cache in front of the database shrinks the longest one.',
+  },
+  {
+    presetId: 'aws-serverless',
+    goal: 'Find out why a serverless API stops at its concurrency limit.',
+    steps: [
+      raise(1200),
+      {
+        text: 'Watch the Lambda function refuse requests while the table sits mostly idle.',
+        when: [near(1200), atLeast(refused('fn'), 50), below(busy('table'), 0.5)],
+        holdMs: HOLD,
+        ring: 'fn',
+        figs: [
+          fig(refused('fn'), 'Lambda refused'),
+          fig(busy('table'), 'table busy'),
+          FIG_FAILING,
+        ],
+      },
+      {
+        text: 'Now select Lambda function and raise Slots, at most from 30 to 60.',
+        field: 'Slots, at most',
+        when: [
+          near(1200),
+          atLeast(setting('fn', 'maxConcurrency'), 60),
+          below(FAILING, 0.01),
+        ],
+        holdMs: HOLD,
+        action: { kind: 'select', node: 'fn' },
+        ring: 'fn',
+        figs: [
+          fig(setting('fn', 'maxConcurrency'), 'concurrency limit'),
+          FIG_FAILING,
+          FIG_P99,
+        ],
+      },
+    ],
+    learned:
+      'At 1,200 requests a second the function was limited to 30 at once and refused about a third of them, while the table behind it was a quarter busy. Doubling its concurrency limit cleared it. A serverless system has no servers to add: the limit is a setting, and it has to be set above the load you expect.',
+  },
 ];
 
 const BY_ID: ReadonlyMap<string, ExampleTask> = new Map(

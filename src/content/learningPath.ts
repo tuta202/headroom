@@ -198,6 +198,11 @@ export const LEARNING_PATH: readonly PathTrack[] = [
         'raise-the-ceiling',
         'Set the most an autoscaler may run above the load you expect.',
       ),
+      ex(
+        'aws-three-tier',
+        'Lose a zone, then the database, and see what the cache saves.',
+      ),
+      ex('aws-serverless', 'See why a serverless API stops at its concurrency limit.'),
       ex('full-stack', 'Find the first part to break when every tier runs at once.'),
       ch('loud-and-quiet', 'Fix a slow path and a silent backlog at the same time.'),
       ex('discord', 'See connections, not requests, run out first.'),

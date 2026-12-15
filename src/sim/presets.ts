@@ -3874,6 +3874,156 @@ const whatsapp: Topology = {
   ],
 };
 
+/* ------------------------------------------------------------------ *
+ * AWS reference: a three tier web application across two zones.
+ *     CloudFront (40% of requests answered at the edge)
+ *       -> Application Load Balancer, health check 20s
+ *       -> an EC2 server per zone, 16 slots / 20ms
+ *       -> ElastiCache (80% of reads answered from memory)
+ *       -> a Multi-AZ RDS pair behind a failover switch, 30s
+ *     At 400 rps: 0% failing, p99 about 60ms, and it holds to 800.
+ *     Measured, seed 42, crash at 10s:
+ *       the server in zone a   ~61% failing for 20s, then 0 (health check);
+ *                              the dead server looks idle so the balancer
+ *                              sends it every request that reaches it,
+ *                              which is the 60% that were not cached at
+ *                              the edge
+ *       the primary database   ~12% failing for 30s, then 0 (failover);
+ *                              the cache answers 4 in 5 reads, so only the
+ *                              misses (0.6 x 0.2) hit the dead primary
+ *       both together          ~60% for 20s, then ~12% for 10s more, then 0
+ * ------------------------------------------------------------------ */
+
+const awsThreeTier: Topology = {
+  nodes: [
+    node('client', 'client', 'Clients', COL(0), ROW(1), { rps: 400, timeoutMs: 2000 }),
+    node('cloudfront', 'cdn', 'CloudFront', COL(1), ROW(1), {
+      capacity: 256,
+      serviceMs: 2,
+      serviceCv: 0.3,
+      hitRate: 0.4,
+      queueLimit: 1024,
+    }),
+    node('alb', 'lb', 'ALB', COL(2), ROW(1), {
+      capacity: 256,
+      serviceMs: 1,
+      queueLimit: 256,
+      healthCheckMs: 20000,
+    }),
+    node('app-a', 'service', 'EC2 in zone a', COL(3), ROW(0), {
+      capacity: 16,
+      serviceMs: 20,
+      serviceCv: 0.5,
+      queueLimit: 64,
+    }),
+    node('app-b', 'service', 'EC2 in zone b', COL(3), LROW(2, 1), {
+      capacity: 16,
+      serviceMs: 20,
+      serviceCv: 0.5,
+      queueLimit: 64,
+    }),
+    node('cache', 'cache', 'ElastiCache', COL(4), ROW(1), {
+      capacity: 64,
+      serviceMs: 2,
+      serviceCv: 0.4,
+      hitRate: 0.8,
+      queueLimit: 256,
+    }),
+    node('db-switch', 'region', 'RDS failover switch', COL(5), ROW(1), {
+      regions: 2,
+      activeRegion: 0,
+      failoverMs: 30000,
+    }),
+    node('db-a', 'db', 'RDS primary', COL(6), ROW(0), {
+      capacity: 8,
+      serviceMs: 12,
+      serviceCv: 0.6,
+      queueLimit: 96,
+    }),
+    node('db-b', 'db', 'RDS standby', COL(6), LROW(2, 1), {
+      capacity: 8,
+      serviceMs: 12,
+      serviceCv: 0.6,
+      queueLimit: 96,
+    }),
+  ],
+  // Edge ORDER out of the switch is region index: the first is the primary.
+  edges: [
+    edge('client', 'cloudfront'),
+    edge('cloudfront', 'alb'),
+    edge('alb', 'app-a'),
+    edge('alb', 'app-b'),
+    edge('app-a', 'cache'),
+    edge('app-b', 'cache'),
+    edge('cache', 'db-switch'),
+    edge('db-switch', 'db-a'),
+    edge('db-switch', 'db-b'),
+  ],
+  annotations: [
+    sectionOver('at-sec-a', 'Availability zone a', 0, 3, 6, 0, 0),
+    sectionOver('at-sec-b', 'Availability zone b', 3, 3, 6, 2, 2, 1),
+    note(
+      'at-note-lesson',
+      40,
+      520,
+      'Take zone a down and both layers fail in turn: about 60 in 100 requests are lost for the 20 seconds the health check takes, then the database switch costs 30 more with only 12 in 100 failing, because the cache keeps answering the reads it has. The cache and the balancer sit outside the zones, so neither is lost with one.',
+      420,
+    ),
+  ],
+};
+
+/* ------------------------------------------------------------------ *
+ * AWS reference: a serverless API.
+ *     API Gateway -> Lambda (25ms warm, +350ms cold, 30 concurrent)
+ *       -> DynamoDB (4 partitions x 8 slots / 10ms = ~3200 rps)
+ *     The limit is the function's concurrency, not the table. Measured,
+ *     seed 42, after the first 10 seconds of cold starts:
+ *       60 rps (the start), limit 30   quiet: cold starts stay under 30
+ *       300 rps, limit 30     0% failing
+ *       800 rps, limit 30     ~10% failing (goodput ~710)
+ *       1200 rps, limit 30    ~33% failing (goodput ~800)
+ *       1200 rps, limit 60    0% failing
+ *     The first 10 seconds lose 3 to 4% to cold starts at any of these.
+ * ------------------------------------------------------------------ */
+
+const awsServerless: Topology = {
+  nodes: [
+    node('client', 'client', 'Clients', COL(0), ROW(1), { rps: 60, timeoutMs: 3000 }),
+    node('gateway', 'apigateway', 'API Gateway', COL(1), ROW(1), {
+      capacity: 512,
+      serviceMs: 2,
+      rateLimitRps: 5000,
+      burst: 5000,
+      authFailRate: 0,
+    }),
+    node('fn', 'lambda', 'Lambda function', COL(2), ROW(1), {
+      serviceMs: 25,
+      serviceCv: 0.5,
+      coldStartMs: 350,
+      keepWarmMs: 10000,
+      maxConcurrency: 30,
+    }),
+    node('table', 'shard', 'DynamoDB table', COL(3), ROW(1), {
+      serviceMs: 10,
+      serviceCv: 0.5,
+      queueLimit: 32,
+      shardCount: 4,
+      shardCapacity: 8,
+      hotKeyFraction: 0,
+    }),
+  ],
+  edges: [edge('client', 'gateway'), edge('gateway', 'fn'), edge('fn', 'table')],
+  annotations: [
+    note(
+      'sl-note-limit',
+      40,
+      320,
+      'There is no server to add. The function runs as many copies as it is allowed to, 30 at once here, and the 31st request is refused, not queued. The table behind it could take four times as much. Raise the load and watch the function, not the database.',
+      380,
+    ),
+  ],
+};
+
 export const PRESETS: Preset[] = [
   {
     id: 'single-server',
@@ -3978,6 +4128,22 @@ export const PRESETS: Preset[] = [
     description:
       'A primary database in one zone and a standby in another. Take the first zone down and watch the gap while the switch moves, and whether the standby can carry what the primary did.',
     topology: multiAzDatabase,
+  },
+  {
+    id: 'aws-three-tier',
+    name: 'A three tier web app on AWS',
+    tagline: 'Lose a zone, then the database, and see what the cache saves',
+    description:
+      'CloudFront, a load balancer, a server and a Multi-AZ database in each of two zones, with ElastiCache in front of the database. Take zone a down and compare what losing a server costs with what losing the primary costs.',
+    topology: awsThreeTier,
+  },
+  {
+    id: 'aws-serverless',
+    name: 'A serverless API on AWS',
+    tagline: 'A concurrency limit, not a server count, is the ceiling',
+    description:
+      'API Gateway in front of a Lambda function in front of a DynamoDB table. Raise the load until the function refuses requests while the table sits idle, then raise its concurrency limit.',
+    topology: awsServerless,
   },
   {
     id: 'multi-region',
