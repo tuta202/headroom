@@ -204,6 +204,10 @@ export const LEARNING_PATH: readonly PathTrack[] = [
       ),
       ex('aws-serverless', 'See why a serverless API stops at its concurrency limit.'),
       ex('aws-canary', 'See how few requests a bad release reaches at 5 in 100.'),
+      ex(
+        'gcp-three-tier',
+        'See what a 60 second database failover costs when a cache is in front.',
+      ),
       ch(
         'messages-that-come-back',
         'Set a queue timeout longer than the work it waits for.',

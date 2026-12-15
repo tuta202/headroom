@@ -66,6 +66,13 @@ zone and zone b carries everything:
   queue. It runs nothing, so it is the other half of "Can you break it?", and it says what it does
   not check (security, cost, sizing against load). Regional managed services are not reported as
   single points of failure.
+- **Google Cloud.** Choosing Google in Settings now names the autoscaler, the region switch and
+  the dead-letter queue, lists the other products that fit each box (Cloud Run, GKE Autopilot,
+  AlloyDB, Firestore, BigQuery), and gives the Cloud Monitoring names Google documents beside the
+  simulator readings. `A three tier web app on Google Cloud` uses the 60 second Cloud SQL failover
+  gap Google's documentation gives: about 12 in 100 requests fail for 60 seconds when the primary
+  is lost, because the cache keeps answering. There is no per-request pricing for Google yet, and
+  its hardware prices were read on 2026-08-28 and are not refreshed.
 - **Two zone examples.** `Two availability zones` (a balancer in front of a server per zone) and
   `A Multi-AZ database` (a primary, a standby and a switch with a failover gap).
 - **Five challenges**, each pinned by a test that fails as handed over and passes with the

@@ -1016,6 +1016,42 @@ export const EXAMPLE_TASKS: readonly ExampleTask[] = [
     learned:
       'About 2.5 in 100 requests failed, the 5 in 100 sent to version 2 times the half of them that it got wrong. Had the balancer sent it half the traffic, about 12 in 100 would have failed, and about 49 in 100 if it had sent it all. A small first step is what keeps a bad release cheap.',
   },
+  {
+    presetId: 'gcp-three-tier',
+    goal: 'Lose a VM, then the database, and see what the cache saves.',
+    steps: [
+      {
+        text: 'Select VM in zone a and press Crash.',
+        when: [on(crashed('vm-a'))],
+        action: { kind: 'select', node: 'vm-a' },
+        ring: 'vm-a',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch the health check notice, and zone b take everything.',
+        when: [on(crashed('vm-a')), atLeast(served('vm-b'), 150), below(FAILING, 0.01)],
+        holdMs: HOLD,
+        ring: 'vm-b',
+        figs: [fig(served('vm-b'), 'zone b served'), FIG_FAILING],
+      },
+      {
+        text: 'Now select SQL primary and press Crash.',
+        when: [on(crashed('sql-a'))],
+        action: { kind: 'select', node: 'sql-a' },
+        ring: 'sql-a',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch only the requests the cache could not answer fail.',
+        when: [on(crashed('sql-a')), atLeast(FAILING, 0.05), below(FAILING, 0.3)],
+        holdMs: HOLD,
+        ring: 'cache',
+        figs: [FIG_FAILING, fig(served('cache'), 'cache served')],
+      },
+    ],
+    learned:
+      'The dead VM cost about 20 seconds in which roughly 60 in 100 requests failed, until the health check pulled it out. The dead database cost 60 seconds, the gap Google gives for Cloud SQL, but only about 12 in 100 requests failed, because the cache kept answering the reads it had. Every layer has its own gap, and a cache in front of the database shrinks the longest one.',
+  },
 ];
 
 const BY_ID: ReadonlyMap<string, ExampleTask> = new Map(

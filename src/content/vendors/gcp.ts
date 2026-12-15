@@ -54,6 +54,20 @@ const MACHINE_TYPES_DOC =
 const COMPUTE_PRICING =
   'https://cloud.google.com/products/compute/pricing/general-purpose';
 
+/** Documentation pages the monitoring names below were read from. */
+const LB_METRICS_DOC = 'https://docs.cloud.google.com/load-balancing/docs/metrics';
+const COMPUTE_METRICS_DOC =
+  'https://docs.cloud.google.com/monitoring/api/metrics_gcp_c';
+const CLOUD_SQL_METRICS_DOC =
+  'https://docs.cloud.google.com/sql/docs/mysql/admin-api/metrics';
+const PUBSUB_METRICS_DOC = 'https://docs.cloud.google.com/pubsub/docs/monitoring';
+const MEMORYSTORE_METRICS_DOC =
+  'https://docs.cloud.google.com/memorystore/docs/redis/supported-monitoring-metrics';
+const CLOUD_RUN_METRICS_DOC = 'https://docs.cloud.google.com/run/docs/monitoring';
+
+/** The day the Pub/Sub billing basis was read; no rate is stored. */
+const BILLING_READ_ON = '2026-12-15';
+
 export const GCP: Vendor = {
   id: 'gcp',
   label: 'Google Cloud',
@@ -68,11 +82,58 @@ export const GCP: Vendor = {
 
     lb: {
       product: 'Cloud Load Balancing',
+      alsoSold: [
+        {
+          product: 'Network load balancers',
+          note: 'Layer 4 balancers that sit beside the Application ones under the same product name. The balancer here is the HTTP one.',
+        },
+      ],
+      metrics: {
+        source: LB_METRICS_DOC,
+        namespace: 'loadbalancing.googleapis.com',
+        names: [
+          {
+            name: 'https/request_count',
+            reading:
+              'Arriving, for the external Application Load Balancer. Filter by response_code_class to see the failing share.',
+          },
+          {
+            name: 'https/total_latencies',
+            reading:
+              'Typical and slower requests, from the proxy receiving the first byte to sending the last. It leaves out the trip from the client to the proxy.',
+          },
+        ],
+      },
       note: 'The layer 7 flavour is the external Application Load Balancer. Google groups every load balancer under one product name and distinguishes them by type rather than selling them separately.',
     },
 
     service: {
       product: 'Compute Engine',
+      alsoSold: [
+        {
+          product: 'Cloud Run',
+          note: 'Serverless: runs HTTP request-driven workloads as services, or runs a task to completion as a job, with no machine to choose. How many requests one instance takes at once is a setting, 80 by default for a service created in the console, which is the slot count here.',
+        },
+        {
+          product: 'GKE Autopilot',
+          note: "Managed Kubernetes in which Google manages the cluster's nodes, scaling and security.",
+        },
+        {
+          product: 'App Engine',
+          note: 'A platform that deploys the application and scales it for you.',
+        },
+      ],
+      metrics: {
+        source: COMPUTE_METRICS_DOC,
+        namespace: 'compute.googleapis.com',
+        names: [
+          {
+            name: 'instance/cpu/utilization',
+            reading:
+              'Busy, roughly. A fraction of the allocated CPU as the hypervisor sees it, where the simulator counts slots in use, not CPU.',
+          },
+        ],
+      },
       note: 'A plain virtual machine, chosen here because the sizes are the thing a student is picking. Cloud Run is the same workload without the machine choice, and GKE is the same workload with a cluster around it.',
       sizes: [
         // N2 is Google's mainstream general-purpose Intel series and the
@@ -134,6 +195,31 @@ export const GCP: Vendor = {
 
     db: {
       product: 'Cloud SQL',
+      alsoSold: [
+        {
+          product: 'AlloyDB for PostgreSQL',
+          note: 'A managed database compatible with PostgreSQL, aimed at enterprise performance and availability.',
+        },
+        {
+          product: 'Firestore',
+          note: 'A serverless NoSQL document database.',
+        },
+        {
+          product: 'BigQuery',
+          note: 'A serverless data warehouse for analytics, which is a different workload from request and response traffic.',
+        },
+      ],
+      metrics: {
+        source: CLOUD_SQL_METRICS_DOC,
+        namespace: 'cloudsql.googleapis.com',
+        names: [
+          {
+            name: 'database/cpu/utilization',
+            reading:
+              'Busy, roughly: the share of reserved CPU in use, usually 0 to 1 but able to go above 1. The simulator counts slots in use, not CPU.',
+          },
+        ],
+      },
       note: 'The managed relational database a student reaches for first. Spanner is the other choice and is a different lesson: it scales horizontally and costs accordingly, so it is not the default here.',
       sizes: [
         // Cloud SQL names a custom machine as db-custom-VCPU-MEMORYMB, where
@@ -207,6 +293,23 @@ export const GCP: Vendor = {
 
     cache: {
       product: 'Memorystore for Redis',
+      metrics: {
+        source: MEMORYSTORE_METRICS_DOC,
+        namespace: 'redis.googleapis.com',
+        names: [
+          {
+            name: 'clients/connected',
+            reading:
+              'Clients connected to the instance, the closest thing to connections in use.',
+          },
+          {
+            name: 'stats/evicted_keys',
+            reading:
+              'Keys removed because the instance reached its memory limit. Memory is not modelled here.',
+          },
+        ],
+      },
+      short: 'Memorystore',
       note: 'Memorystore also comes in Valkey, Memcached and Redis Cluster flavours. Plain Redis is the one a student means by "add a cache".',
       sizes: [
         // Memorystore is NOT sized by machine type. You choose a memory size
@@ -296,6 +399,7 @@ export const GCP: Vendor = {
 
     coldstorage: {
       product: 'Cloud Storage Archive class',
+      short: 'Storage Archive',
       note: "Not a separate product. Archive is one of Cloud Storage's storage classes, alongside Rapid, Standard, Nearline and Coldline, and it carries a 365 day minimum storage duration.",
     },
 
@@ -321,16 +425,65 @@ export const GCP: Vendor = {
 
     streambroker: {
       product: 'Managed Service for Apache Kafka',
+      short: 'Managed Kafka',
       note: 'Real Kafka, run by Google, for when the lesson is specifically Kafka. Pub/Sub covers the same shape of problem without the Kafka API.',
     },
 
     pubsub: {
       product: 'Pub/Sub',
+      metrics: {
+        source: PUBSUB_METRICS_DOC,
+        namespace: 'pubsub.googleapis.com',
+        names: [
+          {
+            name: 'subscription/num_unacked_messages_by_region',
+            reading:
+              'Waiting in line: the backlog of unacknowledged messages. Google recommends the regional metric over the older global one.',
+          },
+          {
+            name: 'subscription/oldest_unacked_message_age_by_region',
+            reading:
+              'How long the oldest message has waited, in seconds. Climbing while the backlog stays small points at messages that keep failing.',
+          },
+        ],
+      },
+      requests: {
+        perMillion: null,
+        unit: 'messages',
+        note: 'Pub/Sub bills by the volume of data delivered, not by request, and the simulator has no message size, so no figure is added.',
+        pricedOn: BILLING_READ_ON,
+        source: 'https://cloud.google.com/pubsub/pricing',
+      },
       note: 'Written without a "Cloud" prefix. Publishers "trigger subscriber execution just by publishing an event", which is the distinction from Cloud Tasks.',
     },
 
     websocket: {
       product: 'Cloud Run',
+      metrics: {
+        source: CLOUD_RUN_METRICS_DOC,
+        namespace: 'run.googleapis.com',
+        names: [
+          {
+            name: 'request_count',
+            reading: 'Arriving: requests reaching the revision.',
+          },
+          {
+            name: 'request_latencies',
+            reading:
+              'Typical and slower requests, in milliseconds, from reaching the container to leaving it. Container startup is not included.',
+          },
+          {
+            name: 'container/instance_count',
+            reading:
+              'Instances that exist, by state active or idle: the fleet an autoscaler would show.',
+          },
+          {
+            name: 'container/max_request_concurrencies',
+            reading:
+              'The most requests one instance served at once over a minute, the nearest thing to slots in use per instance.',
+          },
+        ],
+      },
       note: 'Google sells no dedicated WebSocket product the way a gateway with a WebSocket mode would be. Cloud Run supports them "with no additional configuration required", holding a stream open for as long as the request timeout, up to 60 minutes.',
     },
 
@@ -355,6 +508,17 @@ export const GCP: Vendor = {
 
     replica: {
       product: 'Cloud SQL read replica',
+      metrics: {
+        source: CLOUD_SQL_METRICS_DOC,
+        namespace: 'cloudsql.googleapis.com',
+        names: [
+          {
+            name: 'database/replication/replica_lag',
+            reading:
+              'How many seconds the replica is behind its primary. A negative value means replication is inactive.',
+          },
+        ],
+      },
       note: 'Google recommends keeping direct read replicas to ten or fewer, and that is guidance rather than an enforced limit, so no number is stored here.',
     },
 
@@ -366,6 +530,39 @@ export const GCP: Vendor = {
     edgecompute: {
       product: 'Service Extensions',
       note: 'Not a general edge runtime, so this is a partial match rather than an equivalent. Service Extensions run your own WebAssembly inside the load balancer, which suits rewriting a header and not hosting an application. The load balancer extensions are generally available; the Media CDN ones are still in preview.',
+    },
+
+    autoscaler: {
+      product: 'Compute Engine managed instance group autoscaler',
+      short: 'MIG autoscaler',
+      note: 'An autoscaler on a managed instance group aims at a target, often CPU utilization, and adds or removes VMs to hold it. The initialization period, formerly the cool-down period and 60 seconds by default, is how long a new VM takes to start serving: during scale-out the autoscaler ignores usage from VMs still initializing, which is the lag the simulator shows after a scale-up. Scale-in is slower on purpose. It has its own stabilization period, 600 seconds by default, far longer than the few seconds the examples use.',
+    },
+
+    region: {
+      product: 'Cloud DNS routing policies (failover)',
+      short: 'Cloud DNS failover',
+      note: 'Health-checked DNS sends queries to a backup target when the primary is unhealthy, so a cutover takes the time to detect the failure plus DNS caching, never zero. Google recommends a TTL of 30 to 60 seconds for failover. Cloud DNS also offers weighted round robin and geolocation policies; only failover is modelled. It stands in for Cloud SQL high availability as well: a standby in another zone takes over on its own, and the English documentation puts reconnecting at about 60 seconds, while another language edition says two to three minutes. High availability protects against losing a zone, not a region; a cross-region read replica is the recommended route for that.',
+    },
+
+    retryqueue: {
+      product: 'Pub/Sub dead-letter topic',
+      short: 'Pub/Sub dead-letter',
+      note: 'A subscription with a dead-letter policy forwards a message after a set number of delivery attempts, 5 by default and up to 100. An attempt is counted for the first delivery and for every negative acknowledgement and every expired acknowledgement deadline, so the acknowledgement deadline plays the part of the visibility timeout: a consumer slower than it is handed the message again while the first attempt is still running. Dead-lettering is best effort, and the dead-letter topic needs a subscription of its own or the messages published to it are lost.',
+      metrics: {
+        source: PUBSUB_METRICS_DOC,
+        namespace: 'pubsub.googleapis.com',
+        names: [
+          {
+            name: 'subscription/dead_letter_message_count',
+            reading:
+              'The dead-letter shelf: messages published to the dead-letter topic.',
+          },
+          {
+            name: 'subscription/oldest_unacked_message_age_by_region',
+            reading: 'How long the oldest message has waited, in seconds.',
+          },
+        ],
+      },
     },
 
     transcoder: {

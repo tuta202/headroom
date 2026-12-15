@@ -4071,6 +4071,99 @@ const awsCanary: Topology = {
   ],
 };
 
+/* ------------------------------------------------------------------ *
+ * Google Cloud reference: a three tier web application across two zones.
+ *     Cloud CDN (40% answered at the edge) -> load balancing, health check 20s
+ *       -> a VM per zone, 16 slots / 20ms
+ *       -> Memorystore (80% of reads answered from memory)
+ *       -> a Cloud SQL high availability pair behind a failover switch, 60s
+ *     The same shape as the AWS reference, with the failover gap Google's
+ *     English documentation gives for Cloud SQL (about 60 seconds to
+ *     reconnect) in place of 30. Measured at 400 rps, seed 42, crash at 10s:
+ *       the zone a VM        ~61% failing for 20s, then 0 (the health check)
+ *       the primary database ~12% failing for 60s, then 0 (the failover);
+ *                            the cache answers four reads in five, so only
+ *                            the misses (0.6 x 0.2) reach the dead primary
+ * ------------------------------------------------------------------ */
+
+const gcpThreeTier: Topology = {
+  nodes: [
+    node('client', 'client', 'Clients', COL(0), ROW(1), { rps: 400, timeoutMs: 2000 }),
+    node('cdn', 'cdn', 'Cloud CDN', COL(1), ROW(1), {
+      capacity: 256,
+      serviceMs: 2,
+      serviceCv: 0.3,
+      hitRate: 0.4,
+      queueLimit: 1024,
+    }),
+    node('lb', 'lb', 'Load Balancing', COL(2), ROW(1), {
+      capacity: 256,
+      serviceMs: 1,
+      queueLimit: 256,
+      healthCheckMs: 20000,
+    }),
+    node('vm-a', 'service', 'VM in zone a', COL(3), ROW(0), {
+      capacity: 16,
+      serviceMs: 20,
+      serviceCv: 0.5,
+      queueLimit: 64,
+    }),
+    node('vm-b', 'service', 'VM in zone b', COL(3), LROW(2, 1), {
+      capacity: 16,
+      serviceMs: 20,
+      serviceCv: 0.5,
+      queueLimit: 64,
+    }),
+    node('cache', 'cache', 'Memorystore', COL(4), ROW(1), {
+      capacity: 64,
+      serviceMs: 2,
+      serviceCv: 0.4,
+      hitRate: 0.8,
+      queueLimit: 256,
+    }),
+    node('sql-switch', 'region', 'SQL failover', COL(5), ROW(1), {
+      regions: 2,
+      activeRegion: 0,
+      failoverMs: 60000,
+    }),
+    node('sql-a', 'db', 'SQL primary', COL(6), ROW(0), {
+      capacity: 8,
+      serviceMs: 12,
+      serviceCv: 0.6,
+      queueLimit: 96,
+    }),
+    node('sql-b', 'db', 'SQL standby', COL(6), LROW(2, 1), {
+      capacity: 8,
+      serviceMs: 12,
+      serviceCv: 0.6,
+      queueLimit: 96,
+    }),
+  ],
+  // Edge ORDER out of the switch is region index: the first is the primary.
+  edges: [
+    edge('client', 'cdn'),
+    edge('cdn', 'lb'),
+    edge('lb', 'vm-a'),
+    edge('lb', 'vm-b'),
+    edge('vm-a', 'cache'),
+    edge('vm-b', 'cache'),
+    edge('cache', 'sql-switch'),
+    edge('sql-switch', 'sql-a'),
+    edge('sql-switch', 'sql-b'),
+  ],
+  annotations: [
+    sectionOver('gt-sec-a', 'Zone a', 0, 3, 6, 0, 0),
+    sectionOver('gt-sec-b', 'Zone b', 3, 3, 6, 2, 2, 1),
+    note(
+      'gt-note-lesson',
+      40,
+      520,
+      'Take zone a down and both layers fail in turn: about 60 in 100 requests are lost for the 20 seconds the health check takes, then the database switch costs 60 more seconds with only 12 in 100 failing, because the cache keeps answering the reads it has. Memorystore and the load balancer sit outside the zones, so neither is lost with one.',
+      420,
+    ),
+  ],
+};
+
 export const PRESETS: Preset[] = [
   {
     id: 'single-server',
@@ -4199,6 +4292,14 @@ export const PRESETS: Preset[] = [
     description:
       'A load balancer that weights 95 requests to the current version and 5 to the new one. Make the new version fail and see how little of the traffic notices.',
     topology: awsCanary,
+  },
+  {
+    id: 'gcp-three-tier',
+    name: 'A three tier web app on Google Cloud',
+    tagline: 'Lose a zone, then the database, with Cloud SQL high availability',
+    description:
+      'Cloud CDN, load balancing, a VM in each of two zones and a Cloud SQL high availability pair, with Memorystore in front of the database. Take zone a down and compare what losing a VM costs with what losing the primary costs.',
+    topology: gcpThreeTier,
   },
   {
     id: 'multi-region',
