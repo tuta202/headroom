@@ -94,3 +94,15 @@
   color: var(--text);
   font-weight: var(--fw-med);
 }
+
+.vp-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.vp-also code {
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  overflow-wrap: anywhere;
+}

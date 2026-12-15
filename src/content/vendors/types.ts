@@ -83,6 +83,18 @@ export interface VendorMapping {
    * exist. Shown beneath the note; never changes the simulation.
    */
   alsoSold?: readonly { product: string; note: string }[];
+  /**
+   * The vendor's own monitoring names for this product, each beside the
+   * simulator reading it stands nearest to. Only names read from the vendor's
+   * documentation, with the page they came from. A name whose meaning differs
+   * from the simulator's reading says so, because a student who learns that
+   * "busy" is CPU will be wrong the first time the two disagree.
+   */
+  metrics?: {
+    source: string;
+    namespace: string;
+    names: readonly { name: string; reading: string }[];
+  };
   /** Sizes worth offering. Absent where the vendor does not expose sizing. */
   sizes?: VendorSize[];
   /**

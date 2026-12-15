@@ -182,6 +182,37 @@ export const AWS: Vendor = {
     lb: {
       product: 'Elastic Load Balancing (Application Load Balancer)',
       short: 'Application Load Balancer',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html',
+        namespace: 'AWS/ApplicationELB',
+        names: [
+          {
+            name: 'RequestCount',
+            reading:
+              'Arriving. Counts only requests the balancer handed to a target, not ones rejected before that.',
+          },
+          {
+            name: 'TargetResponseTime',
+            reading:
+              'Typical and slower requests. AWS reports seconds; the simulator shows milliseconds.',
+          },
+          {
+            name: 'HTTPCode_Target_5XX_Count',
+            reading:
+              'Failing, for errors the targets returned. Errors the balancer made itself are a separate metric.',
+          },
+          {
+            name: 'HealthyHostCount',
+            reading:
+              'What the health check currently believes. A dead server stays healthy until the check notices.',
+          },
+          {
+            name: 'UnHealthyHostCount',
+            reading: 'The same count from the other side.',
+          },
+        ],
+      },
       note: 'ELB is three products. ALB is the HTTP one and the one a web system design means; NLB is layer 4, and the Classic balancer is previous generation.',
     },
 
@@ -249,6 +280,29 @@ export const AWS: Vendor = {
     db: {
       product: 'Amazon RDS',
       short: 'RDS',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html',
+        namespace: 'AWS/RDS',
+        names: [
+          {
+            name: 'CPUUtilization',
+            reading: 'Busy, roughly. The simulator counts slots in use, not CPU.',
+          },
+          {
+            name: 'DatabaseConnections',
+            reading: 'Being handled now, roughly: client connections.',
+          },
+          {
+            name: 'ReadLatency',
+            reading: 'Time per disk read, not the time a request takes end to end.',
+          },
+          {
+            name: 'WriteLatency',
+            reading: 'Time per disk write, not the time a request takes end to end.',
+          },
+        ],
+      },
       note: 'RDS runs the engine a student already knows, usually PostgreSQL or MySQL. Neither of the other two choices below is the honest default for a box labelled "database". Prices below are RDS PostgreSQL, Single-AZ; Multi-AZ costs more.',
       alsoSold: [
         {
@@ -319,6 +373,31 @@ export const AWS: Vendor = {
     cache: {
       product: 'Amazon ElastiCache',
       short: 'ElastiCache',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/CacheMetrics.Redis.html',
+        namespace: 'AWS/ElastiCache',
+        names: [
+          {
+            name: 'CacheHitRate',
+            reading:
+              'The hit rate. A percentage on a node-based cluster, a 0 to 1 ratio on a serverless cache.',
+          },
+          {
+            name: 'CurrConnections',
+            reading: 'Client connections, not counting read replicas.',
+          },
+          {
+            name: 'EngineCPUUtilization',
+            reading: 'CPU of the single engine thread, which is what saturates first.',
+          },
+          {
+            name: 'Evictions',
+            reading:
+              'Keys removed because memory ran out. Memory is not modelled here.',
+          },
+        ],
+      },
       note: "Prices below are the Redis OSS node-hour rate. Valkey is cheaper and Memcached matches Redis, so the engine choice moves the number. The memory figures are AWS's own and are not round: a cache.r6g.large is published as 13.07 GiB, being what is left for data after the node reserves its own.",
       sizes: [
         {
@@ -384,6 +463,25 @@ export const AWS: Vendor = {
     queue: {
       product: 'Amazon SQS',
       short: 'SQS',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html',
+        namespace: 'AWS/SQS',
+        names: [
+          {
+            name: 'ApproximateNumberOfMessagesVisible',
+            reading: 'Waiting in line: the backlog available to read.',
+          },
+          {
+            name: 'ApproximateNumberOfMessagesNotVisible',
+            reading: 'Being handled now: received and not yet deleted.',
+          },
+          {
+            name: 'ApproximateAgeOfOldestMessage',
+            reading: 'How long the oldest message has waited, in seconds.',
+          },
+        ],
+      },
       note: 'A queue one consumer drains. Kafka-style fan-out to many independent readers is a different shape and belongs on the stream broker.',
     },
 
@@ -435,6 +533,18 @@ export const AWS: Vendor = {
     streambroker: {
       product: 'Amazon Kinesis Data Streams',
       short: 'Kinesis Data Streams',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html',
+        namespace: 'AWS/Kinesis',
+        names: [
+          {
+            name: 'GetRecords.IteratorAgeMilliseconds',
+            reading:
+              'How far readers are behind, as an age. The simulator shows the lag in messages.',
+          },
+        ],
+      },
       note: 'Kinesis is the AWS-native one and shows the shard model plainly. Amazon MSK is the choice if the lesson depends on Kafka itself rather than on partitioned streaming.',
     },
 
@@ -459,6 +569,31 @@ export const AWS: Vendor = {
     lambda: {
       product: 'AWS Lambda',
       short: 'Lambda',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html',
+        namespace: 'AWS/Lambda',
+        names: [
+          {
+            name: 'Invocations',
+            reading: 'Completed work. Throttled requests are not counted.',
+          },
+          { name: 'Errors', reading: 'Failing, including timeouts.' },
+          {
+            name: 'Throttles',
+            reading:
+              'Turned away: requests refused because no concurrency was free. AWS suggests alarming on any non-zero value.',
+          },
+          {
+            name: 'ConcurrentExecutions',
+            reading: 'Slots in use, against the concurrency limit.',
+          },
+          {
+            name: 'Duration',
+            reading: 'Typical request, not counting the cold start.',
+          },
+        ],
+      },
     },
 
     cron: {
@@ -476,6 +611,18 @@ export const AWS: Vendor = {
     replica: {
       product: 'Amazon RDS read replica',
       short: 'RDS read replica',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html',
+        namespace: 'AWS/RDS',
+        names: [
+          {
+            name: 'ReplicaLag',
+            reading:
+              'How far the replica trails its source. Aurora reports AuroraReplicaLag instead.',
+          },
+        ],
+      },
       note: 'Not a separate product. A replica is an RDS instance sized on its own, so the `db` sizes apply.',
       alsoSold: [
         {
@@ -488,6 +635,31 @@ export const AWS: Vendor = {
     shard: {
       product: 'Amazon DynamoDB',
       short: 'DynamoDB',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html',
+        namespace: 'AWS/DynamoDB',
+        names: [
+          {
+            name: 'ThrottledRequests',
+            reading:
+              'Turned away. Counts a request once however many of its events were throttled.',
+          },
+          {
+            name: 'ConsumedWriteCapacityUnits',
+            reading: 'Work done on writes. Capacity units are not modelled here.',
+          },
+          {
+            name: 'ConsumedReadCapacityUnits',
+            reading: 'Work done on reads. Capacity units are not modelled here.',
+          },
+          {
+            name: 'SuccessfulRequestLatency',
+            reading:
+              'Typical request, measured on the service side for successful requests only.',
+          },
+        ],
+      },
       note: 'A DynamoDB table is split into partitions by key, which is what a shard is here. AWS states that one partition serves at most 3,000 read units and 1,000 write units a second, and that a single hot item gets no more than that, so one hot key meets a ceiling that more partitions cannot raise. Adaptive capacity and burst capacity let a real table ride out a hot key for longer than this model does, but they do not lift the ceiling. Provisioned and on-demand capacity are not modelled.',
       alsoSold: [
         {
@@ -518,6 +690,22 @@ export const AWS: Vendor = {
     retryqueue: {
       product: 'Amazon SQS dead-letter queue',
       short: 'SQS dead-letter queue',
+      metrics: {
+        source:
+          'https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html',
+        namespace: 'AWS/SQS',
+        names: [
+          {
+            name: 'ApproximateNumberOfMessagesVisible',
+            reading:
+              'On the dead-letter queue, the messages parked after the retry budget. AWS recommends alarming on it, since NumberOfMessagesSent does not count messages routed there.',
+          },
+          {
+            name: 'ApproximateNumberOfMessagesNotVisible',
+            reading: 'Messages received and not yet deleted: the ones in flight.',
+          },
+        ],
+      },
       note: "A source queue with a redrive policy moves a message here after it has been received `maxReceiveCount` times without being deleted. The retry budget and the dead-letter shelf in the simulator are those two settings. The queue's timeout plays the part of the visibility timeout: when a consumer takes longer than it, the message is delivered again while the first attempt is still running. Measured here, a worker that needs 800ms behind a 300ms timeout had every message redelivered three times and dead-lettered, and still did the work again each time.",
     },
 

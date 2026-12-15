@@ -53,6 +53,26 @@ export function VendorPanel({ nodeId, kind, config, onChange }: VendorPanelProps
         </ul>
       )}
 
+      {mapping.metrics && (
+        <div className="vp-metrics">
+          <p className="label vp-eyebrow">Monitoring names</p>
+          <p className="vp-source">
+            Namespace <code>{mapping.metrics.namespace}</code>.{' '}
+            <a href={mapping.metrics.source} target="_blank" rel="noreferrer noopener">
+              Source
+            </a>
+            .
+          </p>
+          <ul className="vp-also">
+            {mapping.metrics.names.map((m) => (
+              <li key={m.name}>
+                <code className="vp-also-name">{m.name}</code> {m.reading}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {sizes.length > 0 && (
         <>
           <label className="vp-field">

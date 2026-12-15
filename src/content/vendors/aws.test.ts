@@ -79,3 +79,42 @@ describe('alternatives in general', () => {
     }
   });
 });
+
+describe('monitoring names', () => {
+  const withMetrics = Object.entries(AWS.kinds).filter(([, m]) => m.metrics);
+
+  it('are given for the kinds whose names were read from AWS documentation', () => {
+    expect(withMetrics.map(([k]) => k).sort()).toEqual(
+      [
+        'cache',
+        'db',
+        'lambda',
+        'lb',
+        'queue',
+        'replica',
+        'retryqueue',
+        'shard',
+        'streambroker',
+      ].sort(),
+    );
+  });
+
+  it('each carry a namespace, a documentation page and a reading for every name', () => {
+    for (const [kind, m] of withMetrics) {
+      const x = m.metrics!;
+      expect(x.namespace, `${kind} namespace`).toMatch(/^AWS\//);
+      expect(x.source, `${kind} source`).toMatch(/^https:\/\/docs\.aws\.amazon\.com\//);
+      expect(x.names.length, `${kind} names`).toBeGreaterThan(0);
+      for (const n of x.names) {
+        expect(n.name.length, `${kind} name`).toBeGreaterThan(0);
+        expect(n.reading.length, `${kind} ${n.name} reading`).toBeGreaterThan(20);
+        expect(n.reading.includes('\u2014'), `${kind} ${n.name} dash`).toBe(false);
+      }
+    }
+  });
+
+  it('say where a name and the simulator reading differ', () => {
+    const rds = AWS.kinds.db?.metrics?.names.find((n) => n.name === 'CPUUtilization');
+    expect(rds?.reading).toContain('not CPU');
+  });
+});
