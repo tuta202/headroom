@@ -197,6 +197,7 @@ import type { BootParams } from './urlParams';
 import { Settings } from './components/Settings';
 import { MainMenu, type MenuItem } from './components/MainMenu';
 import { Designs } from './components/Designs';
+import { Review } from './components/Review';
 import { getDesign, saveDesign } from './savedDesigns';
 import { downloadBackup, restoreBackup } from './backup';
 import { PanelResizer } from './components/PanelResizer';
@@ -1173,6 +1174,7 @@ export default function App() {
   );
   const fullscreen = useFullscreen();
   const [designsOpen, setDesignsOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   /**
    * Whether the canvas has reached storage yet.
@@ -1532,6 +1534,16 @@ export default function App() {
           if (challengeLiveRef.current !== null) return;
           setBreakOpen(true);
           setIncidentId(null);
+        },
+      },
+      {
+        label: 'Review the design',
+        icon: 'M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+        // Reads the wiring a brief is about, so it waits for the reader's own
+        // workspace, like the break search.
+        onSelect: () => {
+          if (challengeLiveRef.current !== null) return;
+          setReviewOpen(true);
         },
       },
       {
@@ -5472,6 +5484,7 @@ export default function App() {
           setBreakOpen(true);
           setIncidentId(null);
         },
+        review: () => setReviewOpen(true),
         glossary: openGlossary,
         examples: () => setExamplesOpen(true),
         challenges: () => setChallengesOpen(true),
@@ -6392,6 +6405,12 @@ export default function App() {
         tabIndex={-1}
         aria-hidden="true"
         onChange={handleRestorePick}
+      />
+      <Review
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        topology={topology}
+        onShow={(ids) => setSelectedIds(new Set(ids))}
       />
       <Designs
         open={designsOpen}

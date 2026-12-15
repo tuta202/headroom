@@ -26,6 +26,7 @@
 .st-scrim,
 .ex-scrim,
 .dz-scrim,
+.rv-scrim,
 .sc-scrim,
 .cp-scrim,
 .gl-scrim {
@@ -38,6 +39,7 @@
 .st-card,
 .ex-card,
 .dz-card,
+.rv-card,
 .sc-card,
 .cp-card {
   opacity: 1;
@@ -58,6 +60,7 @@
   .st-scrim,
   .ex-scrim,
   .dz-scrim,
+  .rv-scrim,
   .sc-scrim,
   .cp-scrim,
   .gl-scrim {
@@ -68,6 +71,7 @@
   .st-card,
   .ex-card,
   .dz-card,
+  .rv-card,
   .sc-card {
     opacity: 0;
     transform: translateY(6px);
@@ -87,6 +91,7 @@
 .st-root.is-closing,
 .ex-root.is-closing,
 .dz-root.is-closing,
+.rv-root.is-closing,
 .sc-root.is-closing,
 .cp-root.is-closing,
 .gl-root.is-closing {
@@ -97,6 +102,7 @@
 .is-closing > .st-scrim,
 .is-closing > .ex-scrim,
 .is-closing > .dz-scrim,
+.is-closing > .rv-scrim,
 .is-closing > .sc-scrim,
 .is-closing > .cp-scrim,
 .is-closing > .gl-scrim {
@@ -109,6 +115,7 @@
 .is-closing > .st-card,
 .is-closing > .ex-card,
 .is-closing > .dz-card,
+.is-closing > .rv-card,
 .is-closing > .sc-card {
   opacity: 0;
   transform: translateY(4px);
@@ -135,7 +142,8 @@
   .sh-card,
   .st-card,
   .ex-card,
-  .dz-card {
+  .dz-card,
+  .rv-card {
     transition: transform var(--dur-base) var(--ease-out);
   }
 
@@ -143,7 +151,8 @@
     .sh-card,
     .st-card,
     .ex-card,
-    .dz-card {
+    .dz-card,
+    .rv-card {
       opacity: 1;
       transform: translateY(100%);
     }
@@ -152,7 +161,8 @@
   .is-closing > .sh-card,
   .is-closing > .st-card,
   .is-closing > .ex-card,
-  .is-closing > .dz-card {
+  .is-closing > .dz-card,
+  .is-closing > .rv-card {
     opacity: 1;
     transform: translateY(100%);
     transition-duration: var(--dur-base);

@@ -51,6 +51,13 @@ zone and zone b carries everything:
   component (`Throttles`, `ApproximateAgeOfOldestMessage`, `HealthyHostCount` and so on) beside the
   reading the simulator shows, and says where the two differ. Names are only given for products
   whose documentation was read.
+- **Design review.** Menu or Ctrl+K, "Review the design": a read of how the parts are wired, in
+  the terms of the Well-Architected reliability and performance pillars. It names a database or
+  server that is one failure away from zero, a balancer whose health check is off or slow, a
+  standby smaller than its primary, an autoscaler with no room, and a queue with no dead-letter
+  queue. It runs nothing, so it is the other half of "Can you break it?", and it says what it does
+  not check (security, cost, sizing against load). Regional managed services are not reported as
+  single points of failure.
 - **Two zone examples.** `Two availability zones` (a balancer in front of a server per zone) and
   `A Multi-AZ database` (a primary, a standby and a switch with a failover gap).
 - **Four challenges**, each pinned by a test that fails as handed over and passes with the

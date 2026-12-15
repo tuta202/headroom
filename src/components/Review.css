@@ -1,0 +1,177 @@
+/* ==========================================================================
+   Design review. Owns .rv-* only; reuses .btn and the tokens from index.css.
+   Structure and motion mirror the designs dialog: the same kind of object,
+   consulted between actions.
+   ========================================================================== */
+
+.rv-root {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-5);
+}
+
+.rv-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  cursor: default;
+}
+
+.rv-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(600px, 100%);
+  max-height: min(720px, 100%);
+  min-height: 0;
+  background: var(--surface);
+  border: var(--bw) solid var(--border-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg);
+  outline: none;
+}
+
+.rv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5) var(--sp-3);
+  border-bottom: var(--bw) solid var(--border);
+}
+
+.rv-title {
+  margin: 0;
+  font-size: var(--title-modal-size);
+  font-weight: var(--title-modal-weight);
+  line-height: var(--title-modal-lh);
+  letter-spacing: var(--title-modal-tr);
+  color: var(--text);
+}
+
+.rv-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-height: 0;
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+  overflow-y: auto;
+}
+
+.rv-lede,
+.rv-summary,
+.rv-empty,
+.rv-clean,
+.rv-foot {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-dim);
+}
+
+.rv-summary {
+  color: var(--text);
+}
+
+.rv-foot {
+  padding-top: var(--sp-3);
+  border-top: var(--bw) solid var(--border);
+}
+
+.rv-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.rv-group-title {
+  margin: 0;
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.rv-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rv-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.rv-item-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* A word on every chip, so the level never rests on colour alone. */
+.rv-chip {
+  padding: 1px var(--sp-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  border: var(--bw) solid currentColor;
+}
+
+.rv-chip.rv-high {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.rv-chip.rv-medium {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.rv-chip.rv-info {
+  color: var(--text-dim);
+}
+
+.rv-pillar {
+  font-size: var(--fs-label);
+  color: var(--text-faint);
+}
+
+.rv-item-title {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-med);
+  color: var(--text);
+}
+
+.rv-item-detail,
+.rv-item-fix {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-dim);
+}
+
+.rv-item-fix-label {
+  color: var(--text);
+  font-weight: var(--fw-med);
+}
+
+@media (max-width: 639px) {
+  .rv-root {
+    padding: var(--sp-2);
+  }
+}

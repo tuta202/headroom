@@ -83,6 +83,7 @@ export interface CommandActions {
   fit: () => void;
   share: () => void;
   breakIt: () => void;
+  review: () => void;
   glossary: (id?: string) => void;
   examples: () => void;
   challenges: () => void;
@@ -311,6 +312,20 @@ export function buildCommands(
         ? { disabled: f.breakBlocked }
         : {}),
     run: a.breakIt,
+  });
+  push({
+    id: 'share.review',
+    label: 'Review the design',
+    group: 'Share',
+    keywords: [
+      'review',
+      'audit',
+      'well-architected',
+      'check',
+      'single point of failure',
+    ],
+    ...(f.inChallenge ? { disabled: 'Off during a challenge.' } : {}),
+    run: a.review,
   });
 
   /* ---- help ---- */
