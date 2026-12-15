@@ -472,6 +472,34 @@ export const EXAMPLE_TASKS: readonly ExampleTask[] = [
       'For about 20 seconds, until the health check noticed, every request failed. Then zone b served every request. Losing a zone costs the time it takes to notice, and the zone that is left has to be big enough for everything.',
   },
   {
+    presetId: 'multi-az-database',
+    goal: 'Measure the gap while a standby database takes over.',
+    steps: [
+      {
+        text: 'Select Primary in zone a and press Crash.',
+        when: [on(crashed('db-a'))],
+        action: { kind: 'select', node: 'db-a' },
+        ring: 'db-a',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch every request fail while the switch moves to the standby.',
+        when: [on(crashed('db-a')), atLeast(FAILING, 0.5)],
+        ring: 'db-switch',
+        figs: [FIG_FAILING, fig(served('db-b'), 'standby served')],
+      },
+      {
+        text: 'Watch the standby in zone b take over.',
+        when: [on(crashed('db-a')), atLeast(served('db-b'), 100), below(FAILING, 0.01)],
+        holdMs: HOLD,
+        ring: 'db-b',
+        figs: [fig(served('db-b'), 'standby served'), FIG_FAILING],
+      },
+    ],
+    learned:
+      'For about 30 seconds every request failed, then the standby served all of them. A standby in another zone keeps the data safe, but the first half minute is still an outage.',
+  },
+  {
     presetId: 'multi-region',
     goal: 'Measure what switching to a standby region really costs.',
     steps: [

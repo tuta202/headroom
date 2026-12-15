@@ -1521,6 +1521,68 @@ const multiAz: Topology = {
 };
 
 /* ------------------------------------------------------------------ *
+ * 12c. A Multi-AZ database
+ *     150 rps offered to one app server, which writes through a switch to a
+ *     primary database in zone a. A standby sits in zone b and takes nothing
+ *     until the switch moves to it, like an RDS Multi-AZ standby: it is not
+ *     readable, and it is not free.
+ *
+ *     Take zone a down (or crash the primary). Every request fails for the
+ *     failover window, 30s here, because AWS documents a Multi-AZ DB cluster
+ *     as typically failing over in under 35 seconds, and a Multi-AZ DB
+ *     instance as taking one to two minutes. Then the standby serves it all.
+ *     It has to be as big as the primary: a small standby turns one outage
+ *     into two.
+ * ------------------------------------------------------------------ */
+
+const multiAzDatabase: Topology = {
+  nodes: [
+    node('client', 'client', 'Client', COL(0), ROW(1), { rps: 150, timeoutMs: 2000 }),
+    node('app', 'service', 'App server', COL(1), ROW(1), {
+      capacity: 16,
+      serviceMs: 10,
+      serviceCv: 0.4,
+      queueLimit: 64,
+    }),
+    node('db-switch', 'region', 'Database switch', COL(2), ROW(1), {
+      regions: 2,
+      activeRegion: 0,
+      failoverMs: 30000,
+    }),
+    node('db-a', 'db', 'Primary in zone a', COL(3), ROW(0), {
+      capacity: 8,
+      serviceMs: 12,
+      serviceCv: 0.6,
+      queueLimit: 96,
+    }),
+    node('db-b', 'db', 'Standby in zone b', COL(3), ROW(2), {
+      capacity: 8,
+      serviceMs: 12,
+      serviceCv: 0.6,
+      queueLimit: 96,
+    }),
+  ],
+  // Edge ORDER is region index: the first edge out of the switch is the primary.
+  edges: [
+    edge('client', 'app'),
+    edge('app', 'db-switch'),
+    edge('db-switch', 'db-a'),
+    edge('db-switch', 'db-b'),
+  ],
+  annotations: [
+    sectionOver('mad-sec-a', 'Availability zone a, taking the writes', 0, 3, 3, 0, 0),
+    sectionOver('mad-sec-b', 'Availability zone b, waiting', 3, 3, 3, 2, 2),
+    note(
+      'mad-note-fail',
+      40,
+      384,
+      'Click zone a and take it down. Every request fails for 30 seconds while the switch moves to the standby, then the standby serves all of it. Shrink the standby to 2 slots and it fails again, because it cannot carry what the primary did. Set the switch to instant to see the cutover no real database gets.',
+      340,
+    ),
+  ],
+};
+
+/* ------------------------------------------------------------------ *
  * 13. Full Stack
  *     The showcase. Every tier in one picture, each sized so that the thing
  *     that breaks first is the thing a real system breaks first.
@@ -3908,6 +3970,14 @@ export const PRESETS: Preset[] = [
     description:
       'A load balancer in front of one server in each of two zones. Take a zone down and watch how long every request fails before the health check notices, and whether the other zone can carry it all.',
     topology: multiAz,
+  },
+  {
+    id: 'multi-az-database',
+    name: 'A Multi-AZ database',
+    tagline: 'What a standby in another zone really costs',
+    description:
+      'A primary database in one zone and a standby in another. Take the first zone down and watch the gap while the switch moves, and whether the standby can carry what the primary did.',
+    topology: multiAzDatabase,
   },
   {
     id: 'multi-region',
