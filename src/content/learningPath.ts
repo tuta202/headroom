@@ -114,7 +114,16 @@ export const LEARNING_PATH: readonly PathTrack[] = [
         'Spread slots across machines so one crash is not an outage.',
       ),
       ex('multi-az', 'Lose a zone and see how long the balancer keeps trying it.'),
+      ch(
+        'survive-a-zone',
+        'Shorten the health check so a dead zone stops taking requests.',
+      ),
+      ch('size-the-surviving-zone', 'Size each zone to carry the whole load.'),
       ex('multi-az-database', 'Measure the gap while a standby database takes over.'),
+      ch(
+        'fail-over-the-database',
+        'Make the standby as big as the primary it replaces.',
+      ),
       ex('multi-region', 'Measure what switching to a standby region really costs.'),
       ch('lose-a-region', 'Size a standby region for the day you need it.'),
       ex('resilient-delivery', 'Choose which work fails, and where failed work goes.'),

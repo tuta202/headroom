@@ -434,7 +434,7 @@ export const AWS: Vendor = {
 
     retryqueue: {
       product: 'Amazon SQS dead-letter queue',
-      note: 'A source queue with a redrive policy moves a message here after it has been received `maxReceiveCount` times without being deleted. The retry budget and the dead-letter shelf in the simulator are those two settings.',
+      note: "A source queue with a redrive policy moves a message here after it has been received `maxReceiveCount` times without being deleted. The retry budget and the dead-letter shelf in the simulator are those two settings. The queue's timeout plays the part of the visibility timeout: when a consumer takes longer than it, the message is delivered again while the first attempt is still running. Measured here, a worker that needs 800ms behind a 300ms timeout had every message redelivered three times and dead-lettered, and still did the work again each time.",
     },
 
     transcoder: {

@@ -294,6 +294,89 @@ export const CHALLENGES: Challenge[] = [
       'A standby region is only as good as the load it can carry on the day you need it. Keep it small to save money, and one outage becomes two: the first region fails, then the standby falls over under traffic it was never sized for. Size the standby for the full load, and remember the switch itself still costs seconds that no amount of room buys back.',
   },
   {
+    id: 'survive-a-zone',
+    version: 1,
+    tier: 3,
+    name: 'Survive a zone',
+    brief:
+      'Your site runs behind a load balancer with one server in each of two availability zones, taking 300 requests a second. At 25 seconds one zone goes dark and stays dark. The balancer checks its servers for health, and as it stands the check takes 20 seconds to notice a dead one. You cannot add room. Lose no more than 15 in 100 requests, and keep the slowest 1 in 100 under 300ms.',
+    presetId: 'multi-az',
+    loadRps: 300,
+    windowS: 45,
+    budget: 0,
+    faults: [{ atMs: 25_000, action: 'inject', nodeId: 'server-a', kind: 'crash' }],
+    goals: [
+      { metric: 'errorRate', max: 15 },
+      { metric: 'p99', max: 300 },
+    ],
+    hints: [
+      'Run it and watch the 25 second mark. For how long do requests keep failing?',
+      'Bigger servers do not help while requests are still going to the one that is gone.',
+      'Look at the load balancer. What does it do between a server dying and noticing?',
+    ],
+    lesson:
+      'The balancer sent requests to the dead server until its health check failed. A dead server looks idle, the least busy of the two, so it was picked for every request, not half of them. Cutting the check from 20 seconds to 5 brought the lost share from about 44 in 100 down to about 11. A shorter check is not free in a real balancer: it means more probes, and a healthy server that has a bad second gets taken out.',
+  },
+  {
+    id: 'size-the-surviving-zone',
+    version: 1,
+    tier: 3,
+    name: 'Size the zone that is left',
+    brief:
+      'Same two zones, and now the health check is fixed at 5 seconds. Each server has 8 slots and takes half of 300 requests a second, which looks comfortable. At 25 seconds one zone goes dark. The one that is left has to carry everything. You can add up to 16 slots. Lose no more than 15 in 100 requests, and keep the slowest 1 in 100 under 300ms.',
+    presetId: 'multi-az',
+    startOverrides: {
+      alb: { healthCheckMs: 5000 },
+      'server-a': { capacity: 8 },
+      'server-b': { capacity: 8 },
+    },
+    loadRps: 300,
+    windowS: 45,
+    budget: 16,
+    locks: [{ kind: 'lb', field: 'healthCheckMs' }],
+    faults: [{ atMs: 25_000, action: 'inject', nodeId: 'server-a', kind: 'crash' }],
+    goals: [
+      { metric: 'errorRate', max: 15 },
+      { metric: 'p99', max: 300 },
+    ],
+    hints: [
+      'Run it and watch the zone that is left after 25 seconds. How full does it get?',
+      'Before the outage each server carried half of the load. After it, one server carries all of it.',
+      'Look at the servers. How many requests can one work on at once, and how long does each one hold a slot, waiting on the database as well?',
+    ],
+    lesson:
+      'With both zones up, each 8 slot server was at about 70 percent and looked fine. A slot is held while the server waits for the database, so 8 slots carry about 215 requests a second, not the 320 the arithmetic on the server alone suggests. When a zone went dark the one left had to carry 300 and could not. Size every zone to carry the whole load, which means paying for room you hope never to use.',
+  },
+  {
+    id: 'fail-over-the-database',
+    version: 1,
+    tier: 3,
+    name: 'Fail over the database',
+    brief:
+      'Your database has a primary in one zone and a standby in another, kept small at 1 slot to save money. The app sends 150 requests a second. At 25 seconds the primary fails, and the switch takes 5 seconds to move to the standby, which is held at that for this brief. You can add up to 8 slots. Lose no more than 15 in 100 requests, and keep the slowest 1 in 100 under 200ms.',
+    presetId: 'multi-az-database',
+    startOverrides: {
+      'db-switch': { failoverMs: 5000 },
+      'db-b': { capacity: 1 },
+    },
+    loadRps: 150,
+    windowS: 45,
+    budget: 8,
+    locks: [{ kind: 'region', field: 'failoverMs' }],
+    faults: [{ atMs: 25_000, action: 'inject', nodeId: 'db-a', kind: 'crash' }],
+    goals: [
+      { metric: 'errorRate', max: 15 },
+      { metric: 'p99', max: 200 },
+    ],
+    hints: [
+      'Watch what the standby does in the seconds after the switch moves to it.',
+      'The 5 seconds of switching cost something no matter what you change.',
+      'Look at the standby in zone b. Could it take all 150 a second on its own, the way the primary did?',
+    ],
+    lesson:
+      'The 5 seconds of switching alone cost about 11 in 100 requests of the window, whatever the standby was. What was left to fix was the standby: at 1 slot it carried about 80 requests a second against 150, so the first outage was followed by a second one. A standby has to be as big as the primary on the day it takes over, and the gap while it does is real time with nothing served.',
+  },
+  {
     id: 'checkout-rush',
     version: 1,
     tier: 3,
