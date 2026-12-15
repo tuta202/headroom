@@ -537,8 +537,8 @@ function Picking({
   return (
     <>
       <p className="chal-brief">
-        Pick what has to hold. Headroom throws faults at your design until it fails,
-        or until it runs out of tries.
+        Pick what has to hold. Headroom throws faults at your design until it fails, or
+        until it runs out of tries.
       </p>
       {search.goneId !== null ? (
         <p className="chal-note">{goneLine(search.goneId)} Pick another goal.</p>

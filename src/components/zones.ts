@@ -54,7 +54,11 @@ const inZone = (nodes: readonly SimNode[], section: Section) =>
  * Take a whole zone down: crash every node inside it that is not already
  * down. Returns the ids it crashed.
  */
-export function failZone(faults: ZoneFaults, nodes: readonly SimNode[], section: Section): string[] {
+export function failZone(
+  faults: ZoneFaults,
+  nodes: readonly SimNode[],
+  section: Section,
+): string[] {
   const hit: string[] = [];
   for (const n of inZone(nodes, section)) {
     if (faults.isCrashed(n.id)) continue;
@@ -65,7 +69,11 @@ export function failZone(faults: ZoneFaults, nodes: readonly SimNode[], section:
 }
 
 /** Bring back every node inside the zone that is currently crashed. */
-export function healZone(faults: ZoneFaults, nodes: readonly SimNode[], section: Section): string[] {
+export function healZone(
+  faults: ZoneFaults,
+  nodes: readonly SimNode[],
+  section: Section,
+): string[] {
   const back: string[] = [];
   for (const n of inZone(nodes, section)) {
     if (!faults.isCrashed(n.id)) continue;
@@ -76,6 +84,10 @@ export function healZone(faults: ZoneFaults, nodes: readonly SimNode[], section:
 }
 
 /** Is any node of the zone down right now? */
-export function zoneIsDown(faults: Pick<ZoneFaults, 'isCrashed'>, nodes: readonly SimNode[], section: Section): boolean {
+export function zoneIsDown(
+  faults: Pick<ZoneFaults, 'isCrashed'>,
+  nodes: readonly SimNode[],
+  section: Section,
+): boolean {
   return inZone(nodes, section).some((n) => faults.isCrashed(n.id));
 }

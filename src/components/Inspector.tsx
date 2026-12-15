@@ -2973,7 +2973,8 @@ export function Inspector({
                   </button>
                 ))}
               <p className="ins-empty">
-                Crashes every component inside the frame at once, the way losing an availability zone does.
+                Crashes every component inside the frame at once, the way losing an
+                availability zone does.
               </p>
             </div>
           ) : selectedEdgeCount > 0 ? (

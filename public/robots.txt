@@ -3,4 +3,3 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://breakscale.vercel.app/sitemap.xml

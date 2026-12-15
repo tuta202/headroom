@@ -3,14 +3,33 @@ import { makeSection } from '../sim/annotations';
 import { Engine } from '../sim/engine';
 import { makeNode } from '../sim/presets';
 import type { SimEdge, SimNode, Topology } from '../sim/types';
-import { engineZoneFaults, failZone as failZoneOn, healZone as healZoneOn, nodesInSection, zoneIsDown as zoneIsDownOn } from './zones';
+import {
+  engineZoneFaults,
+  failZone as failZoneOn,
+  healZone as healZoneOn,
+  nodesInSection,
+  zoneIsDown as zoneIsDownOn,
+} from './zones';
 
-const failZone = (e: Engine, n: SimNode[], s: Parameters<typeof failZoneOn>[2]) => failZoneOn(engineZoneFaults(e), n, s);
-const healZone = (e: Engine, n: SimNode[], s: Parameters<typeof failZoneOn>[2]) => healZoneOn(engineZoneFaults(e), n, s);
-const zoneIsDown = (e: Engine, n: SimNode[], s: Parameters<typeof failZoneOn>[2]) => zoneIsDownOn(engineZoneFaults(e), n, s);
+const failZone = (e: Engine, n: SimNode[], s: Parameters<typeof failZoneOn>[2]) =>
+  failZoneOn(engineZoneFaults(e), n, s);
+const healZone = (e: Engine, n: SimNode[], s: Parameters<typeof failZoneOn>[2]) =>
+  healZoneOn(engineZoneFaults(e), n, s);
+const zoneIsDown = (e: Engine, n: SimNode[], s: Parameters<typeof failZoneOn>[2]) =>
+  zoneIsDownOn(engineZoneFaults(e), n, s);
 
-const edge = (from: string, to: string): SimEdge => ({ id: `${from}>${to}`, from, to, weight: 1 });
-const at = (kind: Parameters<typeof makeNode>[0], id: string, x: number, y: number): SimNode => ({
+const edge = (from: string, to: string): SimEdge => ({
+  id: `${from}>${to}`,
+  from,
+  to,
+  weight: 1,
+});
+const at = (
+  kind: Parameters<typeof makeNode>[0],
+  id: string,
+  x: number,
+  y: number,
+): SimNode => ({
   ...makeNode(kind, x, y),
   id,
 });
@@ -21,12 +40,24 @@ function build(healthCheckMs: number) {
   client.config = { ...client.config, rps: 100 };
   const lb = at('lb', 'alb', 250, 150);
   lb.config = { ...lb.config, healthCheckMs };
-  const nodes = [client, lb, at('service', 'a', 600, 20), at('service', 'b', 600, 300), at('db', 'db', 900, 150)];
+  const nodes = [
+    client,
+    lb,
+    at('service', 'a', 600, 20),
+    at('service', 'b', 600, 300),
+    at('db', 'db', 900, 150),
+  ];
   const zoneA = makeSection(560, 0, 300, 200, 'AZ a');
   const zoneB = makeSection(560, 260, 300, 200, 'AZ b');
   const topology: Topology = {
     nodes,
-    edges: [edge('client', 'alb'), edge('alb', 'a'), edge('alb', 'b'), edge('a', 'db'), edge('b', 'db')],
+    edges: [
+      edge('client', 'alb'),
+      edge('alb', 'a'),
+      edge('alb', 'b'),
+      edge('a', 'db'),
+      edge('b', 'db'),
+    ],
     annotations: [zoneA, zoneB],
   };
   return { engine: new Engine(topology, 42), nodes, zoneA, zoneB };

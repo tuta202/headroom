@@ -88,7 +88,13 @@ import {
   withSchedule,
 } from './components/faultWiring';
 import { applyFaultChange, undoableFaultActions } from './components/faultUndo';
-import { failZone, healZone, nodesInSection, zoneIsDown, type ZoneFaults } from './components/zones';
+import {
+  failZone,
+  healZone,
+  nodesInSection,
+  zoneIsDown,
+  type ZoneFaults,
+} from './components/zones';
 import { Metrics } from './components/Metrics';
 import { Palette } from './components/Palette';
 import { Glossary } from './components/Glossary';
@@ -1419,12 +1425,14 @@ export default function App() {
    */
   // A lone selected section is a zone and has its own panel, so it counts.
   const selectedSection = useMemo(() => {
-    if (selectedNodes.length > 0 || selectedEdgeCount > 0 || selectedIds.size !== 1) return undefined;
+    if (selectedNodes.length > 0 || selectedEdgeCount > 0 || selectedIds.size !== 1)
+      return undefined;
     return (topology.annotations ?? []).find(
       (a): a is Section => isSection(a) && selectedIds.has(a.id),
     );
   }, [topology.annotations, selectedNodes, selectedEdgeCount, selectedIds]);
-  const hasSelection = selectedNodes.length + selectedEdgeCount > 0 || selectedSection !== undefined;
+  const hasSelection =
+    selectedNodes.length + selectedEdgeCount > 0 || selectedSection !== undefined;
   /* Presenting puts both side panels away without touching the saved
      layout, so leaving it puts back whatever was open. */
   const inspectorVisible = hasSelection && !inspectorHidden && !presenting;
@@ -5175,7 +5183,8 @@ export default function App() {
     };
     return {
       label: section.label,
-      count: nodesInSection(topology.nodes, section).filter((n) => n.kind !== 'client').length,
+      count: nodesInSection(topology.nodes, section).filter((n) => n.kind !== 'client')
+        .length,
       down: zoneIsDown(faults, topology.nodes, section),
       onFail: () => void failZone(faults, topology.nodes, section),
       onRestore: () => void healZone(faults, topology.nodes, section),

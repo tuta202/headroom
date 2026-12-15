@@ -5078,7 +5078,8 @@ export class Engine implements BehaviourCtx {
   crashedForMs(nodeId: string): number {
     const fault = this.faults.get(nodeId);
     const state = this.nodes.get(nodeId);
-    if (fault === undefined || state === undefined || !this.downBy(fault, state)) return -1;
+    if (fault === undefined || state === undefined || !this.downBy(fault, state))
+      return -1;
     return Math.max(0, this.now - fault.sinceMs);
   }
 

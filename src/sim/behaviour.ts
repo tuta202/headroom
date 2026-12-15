@@ -424,7 +424,8 @@ const lb: ComponentBehaviour = {
     }
     // Nothing ejected, or nothing left to route to: use every target, as a
     // load balancer with no healthy targets does.
-    if (ejected === 0 || ejected === out.length) return ctx.pickWeightedOrLeastLoaded(out);
+    if (ejected === 0 || ejected === out.length)
+      return ctx.pickWeightedOrLeastLoaded(out);
     const live: SimEdge[] = [];
     for (let i = 0; i < out.length; i++) {
       if (ctx.crashedForMs(out[i].to) < checkMs) live.push(out[i]);

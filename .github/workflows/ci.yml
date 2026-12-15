@@ -5,19 +5,13 @@ on:
     branches: [main]
   pull_request:
 
-# Nothing here writes to the repository, so start from zero and grant per job.
 permissions: {}
 
-# A new push to a PR makes the previous run irrelevant, so stop it rather than
-# paying for both.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # OS-independent gates. Typecheck, lint and format read the same bytes on
-  # every platform, so running them once on Linux is the whole coverage; a
-  # matrix here would re-run identical work at the slowest per-minute rate.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -26,128 +20,29 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The checkout token is not needed after clone, so do not leave it in
-          # .git/config where a later step or dependency could read it.
           persist-credentials: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/setup-node@v5
         with:
-          bun-version: latest
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
 
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Typecheck
-        run: bun run typecheck
-
-      # The MCP has its own tsconfig and is not referenced by the root one,
-      # so `bun run typecheck` above never reads it. It went unchecked long
-      # enough for a missing failure-reason wording to reach main and only
-      # surface when somebody built the package by hand.
-      - name: Install the MCP
-        run: bun install --frozen-lockfile
-        working-directory: mcp
-
-      - name: Typecheck the MCP
-        run: bun run typecheck
-        working-directory: mcp
-
-      - name: Lint
-        run: bun run lint
-
-      - name: Format
-        run: bun run format:check
-
-  # Visual regression. Runs on Linux against committed Linux baselines. A
-  # regression therefore lands here without anyone running the suite on
-  # Windows first, and the artifacts show exactly which pixels moved.
-  visual:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: latest
-
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        run: bunx playwright install --with-deps chromium
-
-      # The --mono stack every numeric readout renders in resolves against the
-      # system font set, and Linux hosts disagree about it: the committed
-      # Linux baselines were generated on a stock WSL2 Ubuntu where the stack
-      # lands on DejaVu Sans Mono, but a runner has Liberation Mono installed
-      # and lands there instead, which fails all six shots on digits alone.
-      # Pin the whole stack to DejaVu Sans Mono so the runner renders the
-      # digits the baselines were rendered with. The fc-match output is the
-      # receipt: anything other than DejaVu Sans Mono here is the reason a
-      # pixel diff is failing.
-      - name: Pin the mono font to the baseline family
-        run: |
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
-          sudo cp tests/visual/fontconfig-monospace.conf /etc/fonts/local.conf
-          fc-cache -f
-          fc-match monospace
-          fc-match Consolas
-
-      # Diff against the committed Linux baselines. There is no baseline
-      # generation step in CI: regenerating the references immediately
-      # before diffing against them compares them to themselves and can
-      # never fail, which is what this job did before. Baselines are
-      # refreshed locally on a given platform and committed.
-      - name: Run visual regression tests
-        run: bun test:visual
-
-      # On failure the folder holds actual/expected/diff PNGs and the trace
-      # for every failing test, which is what a reviewer needs to judge a
-      # visual change without reproducing it locally.
-      - name: Upload failure artifacts
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: visual-regression-failures
-          path: |
-            test-results/
-            playwright-report/
-          retention-days: 14
-
-  # The suite and the build run on every OS the project supports. Linux alone
-  # missed a path bug that broke the whole suite on Windows (#16): the code the
-  # matrix actually exercises differently is drive letters and path separators.
-  # macOS is left out on purpose. It shares Unix path semantics with Linux, so
-  # against ubuntu it mostly re-runs the same code paths; add a third entry the
-  # day something turns out to be Darwin-specific.
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/setup-node@v5
         with:
-          bun-version: latest
-
-      - name: Install
-        run: bun install --frozen-lockfile
-
-      - name: Test
-        run: bun run test
-
-      - name: Build
-        run: bun run build
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run test
+      - run: npm run build

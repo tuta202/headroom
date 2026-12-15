@@ -110,7 +110,7 @@ ${entries.map(entryHtml).join('\n')}
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>System design glossary | Breakscale</title>
+    <title>System design glossary | Headroom</title>
     <meta
       name="description"
       content="Plain-language definitions of ${GLOSSARY.length} system design terms: latency percentiles, throughput, queueing, backpressure, sharding and more. Each explains what it means and why it matters."
@@ -120,7 +120,7 @@ ${entries.map(entryHtml).join('\n')}
 
     <meta property="og:type" content="article" />
     <meta property="og:url" content="${SITE}/glossary" />
-    <meta property="og:site_name" content="Breakscale" />
+    <meta property="og:site_name" content="Headroom" />
     <meta property="og:title" content="System design glossary" />
     <meta
       property="og:description"
@@ -194,7 +194,7 @@ ${jsonLd()}
       <p class="lede">
         ${GLOSSARY.length} terms used in distributed systems, each explained in
         plain language with why it matters. From
-        <a href="/">Breakscale</a>, a simulator where you build a system, load
+        <a href="/">Headroom</a>, a simulator where you build a system, load
         it until it breaks, and watch why.
       </p>
 

@@ -3,7 +3,12 @@ import { Engine } from './engine';
 import { makeNode } from './presets';
 import type { SimEdge, Topology } from './types';
 
-const edge = (from: string, to: string): SimEdge => ({ id: `${from}>${to}`, from, to, weight: 1 });
+const edge = (from: string, to: string): SimEdge => ({
+  id: `${from}>${to}`,
+  from,
+  to,
+  weight: 1,
+});
 const node = (kind: Parameters<typeof makeNode>[0], id: string, x: number) => ({
   ...makeNode(kind, x, 0),
   id,
