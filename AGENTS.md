@@ -11,12 +11,13 @@ what I built bear", with AWS-shaped components, availability zones and SAA-style
 original engine, components and tests are reused as they are; prefer extending them to rebuilding.
 
 - Check `src/sim` and `src/content/vendors` for what exists before adding anything.
-- `extension/`, `mcp/` and `worker/` are the original project's VS Code extension, MCP server and
-  share-link worker. They still point at its names and hosts (`mcp/package.json` bakes in
-  `links.breakscale.tech`). Do not build, publish or deploy them as they are.
-- Stored share links only work when `VITE_SHARE_API` is set; unset, the app uses fragment links
-  and sends nothing anywhere.
-- The husky hooks need bun and are not installed here (`npm install --ignore-scripts`).
+- The original's VS Code extension, MCP server, share-link worker, analytics and visual
+  regression suite were removed. Stored share links only work when `VITE_SHARE_API` is set; unset,
+  the app uses fragment links and sends nothing anywhere.
+- An availability zone is a section on the canvas: `src/components/zones.ts` crashes what is
+  inside it. Do not add a `zone` field to nodes without a reason the section does not cover.
+- A brief is only added with a test that it fails as handed over and passes with the change its
+  lesson names (`src/sim/challenges.aws.test.ts`).
 - State what you did not verify. An honest gap costs less than a confident wrong claim.
 
 ## Correctness
