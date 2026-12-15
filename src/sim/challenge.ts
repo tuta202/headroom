@@ -149,7 +149,8 @@ export function isRouteGoal(goal: Goal): goal is Goal & { route: string } {
 /**
  * `lostWrites` counts writes a write-behind cache said were saved that never
  * reached the store. `lostJobs` counts jobs a queue accepted that then failed
- * once a worker took them. `queueDepth` is the longest line in any queue at
+ * once a worker took them. `deadLetters` counts messages a retry queue gave
+ * up on and set aside inside the window. `queueDepth` is the longest line in any queue at
  * the end of the check, in messages. None of them can be read off a single
  * snapshot, so only the check measures them.
  *
@@ -174,6 +175,7 @@ export type GoalMetric =
   | 'lostWrites'
   | 'lostJobs'
   | 'queueDepth'
+  | 'deadLetters'
   | 'doubleCharges'
   | 'lostAckedWrites'
   | 'staleReads'
@@ -227,6 +229,7 @@ function actualFor(
     case 'lostWrites':
     case 'lostJobs':
     case 'queueDepth':
+    case 'deadLetters':
     case 'doubleCharges':
     case 'lostAckedWrites':
     case 'staleReads':

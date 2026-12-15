@@ -110,6 +110,7 @@ function templateLabel(goal: Goal, names: Names): string {
       return 'Read your own writes';
     case 'nonLinearizable':
       return 'Everyone reads the latest write';
+    case 'deadLetters':
     case 'queueDepth':
       return '';
   }

@@ -516,6 +516,7 @@ export function measureSeed(
     case 'lostJobs':
       actual = tally.jobsFailed;
       break;
+    case 'deadLetters':
     case 'queueDepth':
       actual = null;
       break;

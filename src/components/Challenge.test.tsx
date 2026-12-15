@@ -85,6 +85,7 @@ function run(over: Partial<RunResult> = {}): RunResult {
     p99: 180,
     lostWrites: null,
     lostJobs: null,
+    deadLetters: null,
     queueDepth: null,
     goals: [
       { goal: p99Goal, actual: 180, met: true },

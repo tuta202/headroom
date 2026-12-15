@@ -143,6 +143,7 @@ export function effectSentence(run: SeedRun, goal: Goal, names: Names): string {
       return `${WINDOW_PHRASE}, ${run.actual ?? 0} ${run.actual === 1 ? 'read' : 'reads'} missed a write the same client had been told was saved.`;
     case 'nonLinearizable':
       return `${WINDOW_PHRASE}, ${run.actual ?? 0} ${run.actual === 1 ? 'read' : 'reads'} got an older value than one already confirmed.`;
+    case 'deadLetters':
     case 'queueDepth':
       return '';
   }
@@ -183,6 +184,7 @@ export function baselineSentence(run: SeedRun, goal: Goal, names: Names): string
       return run.actual === 0
         ? 'With no faults, every read shows the latest confirmed write.'
         : `With no faults, ${run.actual ?? 0} ${run.actual === 1 ? 'read gets' : 'reads get'} an older value than one already confirmed.`;
+    case 'deadLetters':
     case 'queueDepth':
       return '';
   }

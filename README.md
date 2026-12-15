@@ -41,12 +41,14 @@ zone and zone b carries everything:
   so a least-loaded balancer picks it for every request until then, not for half of them.
 - **Availability zones.** A section on the canvas is a zone. Select one and take it down: every
   component inside it crashes at once (clients excluded).
-- **Two AWS reference examples.** `A three tier web app on AWS` (CloudFront, a load balancer,
+- **Three AWS reference examples.** `A three tier web app on AWS` (CloudFront, a load balancer,
   a server and a Multi-AZ database in each of two zones, ElastiCache in front of the database):
   losing a server costs about 60 in 100 requests for 20 seconds, losing the primary database about
   12 in 100 for 30, because the cache keeps answering. `A serverless API on AWS` (API Gateway,
   Lambda, DynamoDB): at 1,200 requests a second a concurrency limit of 30 refuses about a third
-  while the table is a quarter busy, and 60 clears it.
+  while the table is a quarter busy, and 60 clears it. `A canary release on AWS` weights 95 requests to the current version
+  and 5 to the new one: a glitching new version fails about 2.5 in 100, against 49 in 100 if it had
+  taken all the traffic.
 - **CloudWatch names.** In AWS mode the inspector lists the monitoring names AWS documents for a
   component (`Throttles`, `ApproximateAgeOfOldestMessage`, `HealthyHostCount` and so on) beside the
   reading the simulator shows, and says where the two differ. Names are only given for products
@@ -60,13 +62,16 @@ zone and zone b carries everything:
   single points of failure.
 - **Two zone examples.** `Two availability zones` (a balancer in front of a server per zone) and
   `A Multi-AZ database` (a primary, a standby and a switch with a failover gap).
-- **Four challenges**, each pinned by a test that fails as handed over and passes with the
+- **Five challenges**, each pinned by a test that fails as handed over and passes with the
   change its lesson names:
   - _Survive a zone_: shorten the health check so a dead zone stops taking requests.
   - _Size the zone that is left_: each zone has to carry the whole load.
   - _Fail over the database_: a standby has to be as big as the primary it replaces.
   - _Raise the ceiling_: an Auto Scaling group stops at its maximum, so a faster autoscaler does
     not help when the load needs more machines than it is allowed.
+  - _Messages that come back_: a queue timeout shorter than the work hands every message out
+    again, and each lands in the dead-letter queue though nothing is failing. Judged on a new goal,
+    messages set aside inside the window.
 - **AWS names** for the autoscaler (EC2 Auto Scaling), the region switch (Route 53 failover, and
   the Multi-AZ standby), and the retry queue (SQS dead-letter queue).
 - **DynamoDB and Aurora.** The sharded store is named DynamoDB, with its published per-partition

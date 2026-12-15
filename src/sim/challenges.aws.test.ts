@@ -85,3 +85,17 @@ describe('raise-the-ceiling', () => {
     },
   );
 });
+
+describe('messages-that-come-back', () => {
+  const c = brief('messages-that-come-back');
+  const start = startDesign(c);
+  it('fails as handed over, with a queue timeout shorter than the work', SLOW, () => {
+    expect(judge(c, start).status).toBe('goal-missed');
+  });
+  it('passes once the timeout is longer than the slowest normal message', SLOW, () => {
+    expect(judge(c, set(start, 'retryq', { timeoutMs: 3000 })).status).toBe('passed');
+  });
+  it('still fails with more tries, because the cause is the timeout', SLOW, () => {
+    expect(judge(c, set(start, 'retryq', { retries: 6 })).status).toBe('goal-missed');
+  });
+});

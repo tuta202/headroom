@@ -401,6 +401,36 @@ export const CHALLENGES: Challenge[] = [
       'The group climbed to its ceiling of 5 machines and stopped there, so about 17 in 100 requests were refused for as long as the load stayed. Shortening the cooldown or the boot time changed almost nothing (16 and 17 in 100), because the gap was never the problem: the top was. Raising the ceiling to 8 brought it to about 2 in 1000. At 7 it was close to the line and went either way depending on the run. An autoscaler is a way to not pay for room until you need it, not a way to have more of it than you allowed. The limit is a decision, and it has to be set above the load you expect.',
   },
   {
+    id: 'messages-that-come-back',
+    version: 1,
+    tier: 3,
+    name: 'Messages that come back',
+    brief:
+      'Notifications go through an SQS queue with a dead-letter queue, at 5 a second. Each takes the consumer about 0.8 seconds, and the queue waits 0.3 seconds for it before it hands the message out again. Nothing is failing, but messages keep landing in the dead-letter queue. Set aside none of them, and lose no more than 1 in 100 requests. There is no budget for new machines, and the consumer cannot be made faster.',
+    presetId: 'resilient-delivery',
+    startOverrides: {
+      retryq: { timeoutMs: 300, retries: 2 },
+      notify: { serviceMs: 800, serviceCv: 0.2, errorRate: 0, capacity: 6 },
+    },
+    loadRps: 5,
+    budget: 0,
+    locks: [
+      { kind: 'service', field: 'serviceMs' },
+      { kind: 'service', field: 'errorRate' },
+    ],
+    goals: [
+      { metric: 'deadLetters', max: 0 },
+      { metric: 'errorRate', max: 1 },
+    ],
+    hints: [
+      'The consumer works, so look at why a message that is being handled gets handed out again.',
+      'Giving the message more tries only means it is handed out more times. It does not change why.',
+      'Look at the Notify Queue. How long does it wait for the consumer before it decides the message is lost, and how long does the consumer take?',
+    ],
+    lesson:
+      'The queue waits for its timeout before it hands a message to another reader. At 0.3 seconds that was shorter than the 0.8 the work takes, so every message was handed out again while the first attempt was still running, then again, and after its tries went to the dead-letter queue even though each attempt would have succeeded. More tries changed nothing. A timeout of 3 seconds cleared it on every run. 1.5 seconds cleared most runs but not all, and 1 second none, because work that averages 0.8 seconds sometimes takes much longer. In SQS this is the visibility timeout: set it above how long the slowest normal message takes.',
+  },
+  {
     id: 'checkout-rush',
     version: 1,
     tier: 3,

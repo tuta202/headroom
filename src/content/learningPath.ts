@@ -204,6 +204,10 @@ export const LEARNING_PATH: readonly PathTrack[] = [
       ),
       ex('aws-serverless', 'See why a serverless API stops at its concurrency limit.'),
       ex('aws-canary', 'See how few requests a bad release reaches at 5 in 100.'),
+      ch(
+        'messages-that-come-back',
+        'Set a queue timeout longer than the work it waits for.',
+      ),
       ex('full-stack', 'Find the first part to break when every tier runs at once.'),
       ch('loud-and-quiet', 'Fix a slow path and a silent backlog at the same time.'),
       ex('discord', 'See connections, not requests, run out first.'),

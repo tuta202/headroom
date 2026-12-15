@@ -117,6 +117,7 @@ const LABEL: Record<GoalMetric, string> = {
   lostWrites: 'Saves that never reached the database',
   lostJobs: 'Accepted jobs that failed later',
   queueDepth: 'Jobs still waiting in the queue',
+  deadLetters: 'Messages that ended in the dead-letter queue',
   doubleCharges: 'Payments charged more than once',
   lostAckedWrites: 'Saved writes that never reached storage',
   staleReads: 'Reads that missed their own saved write',
@@ -138,6 +139,7 @@ const COUNTED: ReadonlySet<GoalMetric> = new Set([
   'lostWrites',
   'lostJobs',
   'queueDepth',
+  'deadLetters',
   'doubleCharges',
   'lostAckedWrites',
   'staleReads',
@@ -152,6 +154,7 @@ function formatGoal(metric: GoalMetric, value: number | null): string {
     case 'lostWrites':
     case 'lostJobs':
     case 'queueDepth':
+    case 'deadLetters':
     case 'doubleCharges':
     case 'lostAckedWrites':
     case 'staleReads':
@@ -211,6 +214,8 @@ function missLine(
       return `${a} accepted ${one ? 'job' : 'jobs'} failed later, ${end}`;
     case 'queueDepth':
       return `${a} ${one ? 'job was' : 'jobs were'} still waiting in the queue at the end, ${end}`;
+    case 'deadLetters':
+      return `${a} ${one ? 'message' : 'messages'} ended in the dead-letter queue, ${end}`;
     case 'doubleCharges':
       return `${a} ${one ? 'payment was' : 'payments were'} charged more than once, ${end}`;
     case 'lostAckedWrites':

@@ -143,6 +143,11 @@ export interface RunResult {
    */
   lostJobs: number | null;
   /**
+   * Messages a retry queue gave up on and set aside inside the window, or
+   * null when the brief has no goal on it.
+   */
+  deadLetters: number | null;
+  /**
    * The longest line of messages in any queue at the end of the window, or
    * null when the design has no queue.
    */
@@ -734,7 +739,7 @@ function measure(
   goal: Goal,
   run: Pick<
     RunResult,
-    'p95' | 'p99' | 'loss' | 'lostWrites' | 'lostJobs' | 'queueDepth'
+    'p95' | 'p99' | 'loss' | 'lostWrites' | 'lostJobs' | 'deadLetters' | 'queueDepth'
   >,
   checked: Checked = {},
 ): number | null {
@@ -749,6 +754,8 @@ function measure(
       return run.lostWrites;
     case 'lostJobs':
       return run.lostJobs;
+    case 'deadLetters':
+      return run.deadLetters;
     case 'queueDepth':
       return run.queueDepth;
     case 'doubleCharges':
@@ -794,7 +801,10 @@ function runChecks(
  */
 function routeFigures(
   route: RouteTally | undefined,
-): Pick<RunResult, 'p95' | 'p99' | 'loss' | 'lostWrites' | 'lostJobs' | 'queueDepth'> {
+): Pick<
+  RunResult,
+  'p95' | 'p99' | 'loss' | 'lostWrites' | 'lostJobs' | 'deadLetters' | 'queueDepth'
+> {
   const sorted = route ? route.latencies.slice().sort() : new Float64Array(0);
   const settled = route ? route.completed + route.failed : 0;
   return {
@@ -803,6 +813,7 @@ function routeFigures(
     loss: route && settled > 0 ? route.failed / settled : null,
     lostWrites: null,
     lostJobs: null,
+    deadLetters: null,
     queueDepth: null,
   };
 }
@@ -839,6 +850,19 @@ function deepestQueue(engine: Engine, topology: Topology): number | null {
   return deepest;
 }
 
+/**
+ * Messages every retry queue has set aside since the start. A run reads it
+ * at the window's start and end; the difference is what landed inside.
+ */
+function deadLetterShelf(engine: Engine, topology: Topology): number {
+  const nodes = engine.snapshot().nodes;
+  let total = 0;
+  for (const n of topology.nodes) {
+    if (n.kind === 'retryqueue') total += nodes[n.id]?.deadLetters ?? 0;
+  }
+  return total;
+}
+
 /** How far inside its goals a run landed, as the smallest share of headroom. */
 function margin(run: RunResult): number {
   let m = Infinity;
@@ -859,6 +883,7 @@ export interface WindowFigures {
   p99: number | null;
   lostWrites: number | null;
   lostJobs: number | null;
+  deadLetters: number | null;
   queueDepth: number | null;
   goals: GoalOutcome[];
   outcome: RunResult['outcome'];
@@ -877,6 +902,8 @@ export function measureWindow(
     writes: boolean;
     jobs: boolean;
     queueDepth: number | null;
+    /** Messages set aside inside the window, counted by the caller. */
+    deadLetters?: number | null;
     /** The run's operation log and its window, for correctness goals. */
     log?: { log: OpLog; fromMs: number; toMs: number };
   },
@@ -884,6 +911,7 @@ export function measureWindow(
   const lostWrites = extras.writes ? tally.writesAcked - tally.writesLanded : null;
   const lostJobs = extras.jobs ? tally.jobsFailed : null;
   const queueDepth = extras.queueDepth;
+  const deadLetters = extras.deadLetters ?? null;
 
   const sorted = tally.latencies.slice().sort();
   const settled = tally.completed + tally.failed;
@@ -896,7 +924,11 @@ export function measureWindow(
     const actual =
       isRouteGoal(goal) && !isCorrectnessGoal(goal)
         ? measure(goal, routeFigures(tally.byRoute[goal.route]))
-        : measure(goal, { p95, p99, loss, lostWrites, lostJobs, queueDepth }, checked);
+        : measure(
+            goal,
+            { p95, p99, loss, lostWrites, lostJobs, deadLetters, queueDepth },
+            checked,
+          );
     return { goal, actual, met: actual !== null && actual <= goal.max };
   });
   const missed = outcomes.find((g) => !g.met && isCorrectnessGoal(g.goal));
@@ -923,6 +955,7 @@ export function measureWindow(
     p99,
     lostWrites,
     lostJobs,
+    deadLetters,
     queueDepth,
     ...(evidence !== undefined ? { evidence } : {}),
     goals: outcomes,
@@ -972,10 +1005,14 @@ export function* playRun(
   // into it, and the log only knows requests sent while it runs.
   if (correct) engine.startOpLog();
   yield* playTo(engine, warmupMs, frameMs, lastMs);
+  const shelfAtStart = deadLetterShelf(engine, judged);
   engine.startTally();
   yield* playTo(engine, endMs, frameMs, lastMs);
   engine.stopTally();
   const queueDepth = deepestQueue(engine, judged);
+  const deadLetters = challenge.goals.some((g) => g.metric === 'deadLetters')
+    ? deadLetterShelf(engine, judged) - shelfAtStart
+    : null;
   if (settle) yield* playTo(engine, lastMs, frameMs, lastMs);
   const tally = engine.readTally();
   // Started just above, and only reset() clears one.
@@ -985,6 +1022,7 @@ export function* playRun(
     writes,
     jobs,
     queueDepth,
+    deadLetters,
     ...(log !== null ? { log: { log, fromMs: warmupMs, toMs: endMs } } : {}),
   });
   return {

@@ -1356,6 +1356,23 @@ const FIXTURES: Record<string, BriefFixtures> = {
       fx('the autoscaler deleted', remove('scaler')),
     ],
   },
+  'messages-that-come-back': {
+    answers: [fx('timeout 3 seconds', set('retryq', { timeoutMs: 3000 }))],
+    wrong: [
+      fx(
+        'timeout 0.7 seconds, still shorter than the work',
+        set('retryq', { timeoutMs: 700 }),
+      ),
+      fx('timeout 1 second, too close to the work', set('retryq', { timeoutMs: 1000 })),
+      fx('six tries instead of two', set('retryq', { retries: 6 })),
+      fx('no retries', set('retryq', { retries: 0 })),
+    ],
+    exploits: [
+      ...aroundEveryBrief(),
+      fx('the retry queue deleted', remove('retryq')),
+      fx('the consumer made faster, which is held', set('notify', { serviceMs: 100 })),
+    ],
+  },
   'lose-a-region': {
     answers: [
       fx(
