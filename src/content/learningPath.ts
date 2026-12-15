@@ -194,6 +194,10 @@ export const LEARNING_PATH: readonly PathTrack[] = [
     about: 'Put it all together, then take apart systems you have heard of.',
     steps: [
       ex('autoscaling-service', 'See why new servers arrive after they were needed.'),
+      ch(
+        'raise-the-ceiling',
+        'Set the most an autoscaler may run above the load you expect.',
+      ),
       ex('full-stack', 'Find the first part to break when every tier runs at once.'),
       ch('loud-and-quiet', 'Fix a slow path and a silent backlog at the same time.'),
       ex('discord', 'See connections, not requests, run out first.'),

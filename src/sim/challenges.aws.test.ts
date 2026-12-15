@@ -4,7 +4,7 @@ import { judge, startDesign } from './judge';
 import type { Topology } from './types';
 
 /*
- * The three availability zone briefs. Each has to fail as it is handed over
+ * The availability zone briefs and the Auto Scaling one. Each has to fail as it is handed over
  * and pass with the one change its lesson names, or it is not a brief: it is
  * either solved already or not solvable. The numbers in the lessons were read
  * from these same runs.
@@ -64,4 +64,24 @@ describe('fail-over-the-database', () => {
   it('passes once the standby can carry what the primary did', SLOW, () => {
     expect(judge(c, set(start, 'db-b', { capacity: 4 })).status).toBe('passed');
   });
+});
+
+describe('raise-the-ceiling', () => {
+  const c = brief('raise-the-ceiling');
+  const start = startDesign(c);
+  it('fails as handed over, with a ceiling of 5 machines', SLOW, () => {
+    expect(judge(c, start).status).toBe('goal-missed');
+  });
+  it('passes once the ceiling is above what the load needs', SLOW, () => {
+    expect(judge(c, set(start, 'scaler', { maxCapacity: 8 })).status).toBe('passed');
+  });
+  it(
+    'still fails with a faster autoscaler, because the ceiling is the limit',
+    SLOW,
+    () => {
+      expect(
+        judge(c, set(start, 'scaler', { cooldownMs: 1000, warmupMs: 1000 })).status,
+      ).toBe('goal-missed');
+    },
+  );
 });

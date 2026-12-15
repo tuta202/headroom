@@ -377,6 +377,30 @@ export const CHALLENGES: Challenge[] = [
       'The 5 seconds of switching alone cost about 11 in 100 requests of the window, whatever the standby was. What was left to fix was the standby: at 1 slot it carried about 80 requests a second against 150, so the first outage was followed by a second one. A standby has to be as big as the primary on the day it takes over, and the gap while it does is real time with nothing served.',
   },
   {
+    id: 'raise-the-ceiling',
+    version: 1,
+    tier: 3,
+    name: 'Raise the ceiling',
+    brief:
+      'Your API runs in an Auto Scaling group that grows from 2 machines to at most 5, each with 3 slots, in front of a database. Traffic has climbed to 700 requests a second and stays there. You are judged after the group has had 30 seconds to catch up. You can add up to 12 slots. Lose no more than 2 in 100 requests, and keep the slowest 1 in 100 under 500ms.',
+    presetId: 'autoscaling-service',
+    loadRps: 700,
+    warmupS: 30,
+    windowS: 45,
+    budget: 12,
+    goals: [
+      { metric: 'errorRate', max: 2 },
+      { metric: 'p99', max: 500 },
+    ],
+    hints: [
+      'Run it and look at the Autoscaler after the first half minute. How many machines is it running, and what is the most it is allowed to run?',
+      'Making the autoscaler quicker only shortens the climb. It does not change where the climb stops.',
+      'Look at the largest fleet the Autoscaler may run. Could 5 machines of 3 slots carry 700 a second, when every request holds a slot while it waits on the database?',
+    ],
+    lesson:
+      'The group climbed to its ceiling of 5 machines and stopped there, so about 17 in 100 requests were refused for as long as the load stayed. Shortening the cooldown or the boot time changed almost nothing (16 and 17 in 100), because the gap was never the problem: the top was. Raising the ceiling to 8 brought it to about 2 in 1000. At 7 it was close to the line and went either way depending on the run. An autoscaler is a way to not pay for room until you need it, not a way to have more of it than you allowed. The limit is a decision, and it has to be set above the load you expect.',
+  },
+  {
     id: 'checkout-rush',
     version: 1,
     tier: 3,

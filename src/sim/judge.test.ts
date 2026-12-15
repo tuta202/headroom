@@ -1335,6 +1335,27 @@ const FIXTURES: Record<string, BriefFixtures> = {
       fx('the primary deleted', remove('db-a')),
     ],
   },
+  'raise-the-ceiling': {
+    answers: [
+      fx('ceiling 8 machines', set('scaler', { maxCapacity: 8 })),
+      fx('ceiling 9 machines', set('scaler', { maxCapacity: 9 })),
+    ],
+    wrong: [
+      fx('ceiling 5, as handed over', set('scaler', { maxCapacity: 5 })),
+      fx('ceiling 6, still too low', set('scaler', { maxCapacity: 6 })),
+      fx('cooldown cut to a second', set('scaler', { cooldownMs: 1000 })),
+      fx('boot time cut to a second', set('scaler', { warmupMs: 1000 })),
+      fx('both made fast', set('scaler', { cooldownMs: 1000, warmupMs: 1000 })),
+      fx('target utilisation lowered', set('scaler', { targetUtil: 0.5 })),
+      fx('floor raised to the ceiling', set('scaler', { minCapacity: 5 })),
+    ],
+    exploits: [
+      ...aroundEveryBrief(),
+      fx('ceiling 10 machines, over budget', set('scaler', { maxCapacity: 10 })),
+      fx('the database made bigger, over budget', set('db', { capacity: 48 })),
+      fx('the autoscaler deleted', remove('scaler')),
+    ],
+  },
   'lose-a-region': {
     answers: [
       fx(
