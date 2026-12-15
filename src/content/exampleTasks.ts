@@ -440,6 +440,38 @@ export const EXAMPLE_TASKS: readonly ExampleTask[] = [
       'About a second after the crash the breaker opened and stopped sending calls to a service that could not answer. It tried again on its own and closed about 2 seconds after the fix.',
   },
   {
+    presetId: 'multi-az',
+    goal: 'Lose a zone and see how long the balancer keeps trying it.',
+    steps: [
+      {
+        text: 'Select Server in zone a and press Crash.',
+        when: [on(crashed('server-a'))],
+        action: { kind: 'select', node: 'server-a' },
+        ring: 'server-a',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch every request fail while the balancer keeps sending to the dead server.',
+        when: [on(crashed('server-a')), atLeast(FAILING, 0.5)],
+        ring: 'alb',
+        figs: [FIG_FAILING, fig(served('server-b'), 'zone b served')],
+      },
+      {
+        text: 'Watch the health check notice, and zone b take everything.',
+        when: [
+          on(crashed('server-a')),
+          atLeast(served('server-b'), 100),
+          below(FAILING, 0.01),
+        ],
+        holdMs: HOLD,
+        ring: 'server-b',
+        figs: [fig(served('server-b'), 'zone b served'), FIG_FAILING],
+      },
+    ],
+    learned:
+      'For about 20 seconds, until the health check noticed, every request failed. Then zone b served every request. Losing a zone costs the time it takes to notice, and the zone that is left has to be big enough for everything.',
+  },
+  {
     presetId: 'multi-region',
     goal: 'Measure what switching to a standby region really costs.',
     steps: [

@@ -207,6 +207,12 @@ export interface BehaviourCtx {
    * to decide the active region has failed.
    */
   isCrashed(nodeId: string): boolean;
+  /**
+   * How long this node has been taken out by an injected crash, in simulated
+   * ms, or -1 when it is not down. A load balancer's health check uses it:
+   * a dead target is only noticed after the check has had time to fail.
+   */
+  crashedForMs(nodeId: string): number;
   /** Is this edge cut by an injected 'partition'? */
   isEdgeCut(edgeId: string): boolean;
 

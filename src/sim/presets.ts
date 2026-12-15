@@ -1458,6 +1458,69 @@ const multiRegion: Topology = {
 };
 
 /* ------------------------------------------------------------------ *
+ * 12b. Two availability zones behind a load balancer
+ *     300 rps offered. Each server is 16 slots, and a slot is held for its
+ *     own 25ms plus the database call, so a server really carries about 400
+ *     rps. Either one can take the whole load alone with room to spare, which
+ *     is what makes losing a zone survivable: the zone that is left has to be
+ *     able to take everything. (At 8 slots it carries about 215 and cannot.)
+ *
+ *     A section is a zone. Select one and take it down, or crash a server
+ *     inside it. The balancer picks the least loaded target, and a dead one
+ *     is always the idlest, so until its health check notices (20s here) it
+ *     gets EVERY request, not half, and they all fail. Then it is skipped and
+ *     the other zone carries the lot. With the check off it never stops.
+ * ------------------------------------------------------------------ */
+
+const multiAz: Topology = {
+  nodes: [
+    node('client', 'client', 'Client', COL(0), ROW(1), { rps: 300, timeoutMs: 2000 }),
+    node('alb', 'lb', 'Load balancer', COL(1), ROW(1), {
+      capacity: 64,
+      serviceMs: 1,
+      queueLimit: 128,
+      healthCheckMs: 20000,
+    }),
+    node('server-a', 'service', 'Server in zone a', COL(2), ROW(0), {
+      capacity: 16,
+      serviceMs: 25,
+      serviceCv: 0.5,
+      queueLimit: 64,
+    }),
+    node('server-b', 'service', 'Server in zone b', COL(2), ROW(2), {
+      capacity: 16,
+      serviceMs: 25,
+      serviceCv: 0.5,
+      queueLimit: 64,
+    }),
+    node('db', 'db', 'Database', COL(3), ROW(1), {
+      capacity: 24,
+      serviceMs: 12,
+      serviceCv: 0.6,
+      queueLimit: 96,
+    }),
+  ],
+  edges: [
+    edge('client', 'alb'),
+    edge('alb', 'server-a'),
+    edge('alb', 'server-b'),
+    edge('server-a', 'db'),
+    edge('server-b', 'db'),
+  ],
+  annotations: [
+    sectionOver('maz-sec-a', 'Availability zone a', 0, 2, 2, 0, 0),
+    sectionOver('maz-sec-b', 'Availability zone b', 3, 2, 2, 2, 2),
+    note(
+      'maz-note-fail',
+      40,
+      384,
+      'Click a zone frame and take it down. Every request fails until the health check notices, 20 seconds in, then the other zone takes everything. Turn the health check off on the balancer and it never recovers. Shrink the servers to 8 slots and it fails the other way: the zone that is left cannot carry it. The database is a single copy, so it is still one failure away from zero.',
+      340,
+    ),
+  ],
+};
+
+/* ------------------------------------------------------------------ *
  * 13. Full Stack
  *     The showcase. Every tier in one picture, each sized so that the thing
  *     that breaks first is the thing a real system breaks first.
@@ -3837,6 +3900,14 @@ export const PRESETS: Preset[] = [
     description:
       'Capacity chases the load, but new servers take time to boot, so requests fail in the gap between the two.',
     topology: autoscalingService,
+  },
+  {
+    id: 'multi-az',
+    name: 'Two availability zones',
+    tagline: 'Lose a zone, and how long the balancer keeps trying it',
+    description:
+      'A load balancer in front of one server in each of two zones. Take a zone down and watch how long every request fails before the health check notices, and whether the other zone can carry it all.',
+    topology: multiAz,
   },
   {
     id: 'multi-region',

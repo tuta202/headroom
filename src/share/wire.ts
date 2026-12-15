@@ -237,6 +237,7 @@ const FIELDS = [
   'herdSpreadMs',
   'cacheKeys',
   'cacheTtlMs',
+  'healthCheckMs',
 ] as const satisfies readonly ConfigField[];
 
 /** Every field the wire can carry; exported so a test can prove it is complete. */
@@ -295,7 +296,7 @@ const SCHEMA: Record<NodeKind, readonly ConfigField[]> = {
     'herdSize',
     'herdSpreadMs',
   ],
-  lb: [...COMMON, ...CORRECTNESS],
+  lb: [...COMMON, ...CORRECTNESS, 'healthCheckMs'],
   service: [...COMMON, ...CORRECTNESS],
   cache: [
     'hitRate',

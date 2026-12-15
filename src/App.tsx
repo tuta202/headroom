@@ -88,6 +88,7 @@ import {
   withSchedule,
 } from './components/faultWiring';
 import { applyFaultChange, undoableFaultActions } from './components/faultUndo';
+import { failZone, healZone, nodesInSection, zoneIsDown, type ZoneFaults } from './components/zones';
 import { Metrics } from './components/Metrics';
 import { Palette } from './components/Palette';
 import { Glossary } from './components/Glossary';
@@ -132,6 +133,7 @@ import {
   SECTION_TONE_COUNT,
   isNote,
   isSection,
+  type Section,
   sanitizeAnnotations,
 } from './sim/annotations';
 import type { Annotation, AnnotationFont, Note } from './sim/annotations';
@@ -1415,7 +1417,14 @@ export default function App() {
    * opening an empty inspector for it would teach that selection sometimes
    * produces a blank panel.
    */
-  const hasSelection = selectedNodes.length + selectedEdgeCount > 0;
+  // A lone selected section is a zone and has its own panel, so it counts.
+  const selectedSection = useMemo(() => {
+    if (selectedNodes.length > 0 || selectedEdgeCount > 0 || selectedIds.size !== 1) return undefined;
+    return (topology.annotations ?? []).find(
+      (a): a is Section => isSection(a) && selectedIds.has(a.id),
+    );
+  }, [topology.annotations, selectedNodes, selectedEdgeCount, selectedIds]);
+  const hasSelection = selectedNodes.length + selectedEdgeCount > 0 || selectedSection !== undefined;
   /* Presenting puts both side panels away without touching the saved
      layout, so leaving it puts back whatever was open. */
   const inspectorVisible = hasSelection && !inspectorHidden && !presenting;
@@ -5154,6 +5163,25 @@ export default function App() {
     [engine, recordedFault, history, topology, selectedIds, rps, presetId, challengeId],
   );
 
+  // A selected section is a zone: failing it crashes everything inside it.
+  // Each node goes through the same undoable action as a single crash.
+  const selectedZone = useMemo(() => {
+    const section = selectedSection;
+    if (!section) return undefined;
+    const faults: ZoneFaults = {
+      isCrashed: (id) => engine.isCrashed(id),
+      crash: (id) => faultActions.onInject(id, 'crash', {}),
+      restore: (id) => faultActions.onFix(id),
+    };
+    return {
+      label: section.label,
+      count: nodesInSection(topology.nodes, section).filter((n) => n.kind !== 'client').length,
+      down: zoneIsDown(faults, topology.nodes, section),
+      onFail: () => void failZone(faults, topology.nodes, section),
+      onRestore: () => void healZone(faults, topology.nodes, section),
+    };
+  }, [engine, faultActions, selectedSection, topology.nodes, snapshot]);
+
   useEffect(() => {
     injectRef.current = faultActions.onInject;
   }, [faultActions]);
@@ -6198,6 +6226,7 @@ export default function App() {
             lockedFields={challenge ? lockedFor : undefined}
             suggestions={challenge === undefined}
             faults={inspectorFaults}
+            zone={selectedZone}
             onEdgeLoss={handleEdgeLoss}
             onDuplicate={handleDuplicate}
             onCopy={handleCopySelection}

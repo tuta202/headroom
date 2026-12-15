@@ -92,6 +92,7 @@ describe('protocol tables', () => {
     // it here is a compile error, which is the point.
     const every: Record<keyof NodeConfig, true> = {
       capacity: true,
+      healthCheckMs: true,
       instances: true,
       serviceMs: true,
       serviceCv: true,

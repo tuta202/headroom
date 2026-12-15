@@ -5075,6 +5075,13 @@ export class Engine implements BehaviourCtx {
     return fault !== undefined && state !== undefined && this.downBy(fault, state);
   }
 
+  crashedForMs(nodeId: string): number {
+    const fault = this.faults.get(nodeId);
+    const state = this.nodes.get(nodeId);
+    if (fault === undefined || state === undefined || !this.downBy(fault, state)) return -1;
+    return Math.max(0, this.now - fault.sinceMs);
+  }
+
   /**
    * Does `fault` leave `state` with nothing serving? A crash does, and so
    * does losing one instance of a node that runs only one.

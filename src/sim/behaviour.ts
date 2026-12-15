@@ -413,7 +413,24 @@ const lb: ComponentBehaviour = {
   pump: 'own',
   creditsJoinCompletion: true,
   route: () => 'one',
-  pickEdge: (ctx, _state, _req, out) => ctx.pickWeightedOrLeastLoaded(out),
+  pickEdge: (ctx, state, _req, out) => {
+    const checkMs = state.config.healthCheckMs ?? 0;
+    if (!(checkMs > 0)) return ctx.pickWeightedOrLeastLoaded(out);
+    // A target that has been down for the length of the health check is
+    // ejected. Until then it still takes its share, and that share fails.
+    let ejected = 0;
+    for (let i = 0; i < out.length; i++) {
+      if (ctx.crashedForMs(out[i].to) >= checkMs) ejected++;
+    }
+    // Nothing ejected, or nothing left to route to: use every target, as a
+    // load balancer with no healthy targets does.
+    if (ejected === 0 || ejected === out.length) return ctx.pickWeightedOrLeastLoaded(out);
+    const live: SimEdge[] = [];
+    for (let i = 0; i < out.length; i++) {
+      if (ctx.crashedForMs(out[i].to) < checkMs) live.push(out[i]);
+    }
+    return ctx.pickWeightedOrLeastLoaded(live);
+  },
 };
 
 /** A plain server: finite slots, a bounded FIFO, then fan-out to everything. */

@@ -111,6 +111,7 @@ type Field =
   | 'regions'
   | 'activeRegion'
   | 'failoverMs'
+  | 'healthCheckMs'
   | 'rateLimitRps'
   | 'burst'
   | 'errorThreshold'
@@ -172,7 +173,7 @@ const FIELDS_BY_KIND: Record<NodeKind, Field[]> = {
   ],
   // A load balancer forwards; its own service time is near-zero but its
   // connection pool and backlog are real and can saturate.
-  lb: ['instances', 'capacity', 'serviceMs', 'queueLimit'],
+  lb: ['instances', 'capacity', 'serviceMs', 'queueLimit', 'healthCheckMs'],
   // The general workhorse: everything except cache hits and offered load.
   service: [
     'instances',
@@ -1036,6 +1037,17 @@ const FIELD_SPECS: Record<Field, FieldSpec> = {
     step: 500,
     display: (v) => (v === 0 ? 'instant' : formatMs(v)),
   },
+  healthCheckMs: {
+    control: 'slider',
+    term: 'load-balancer',
+    label: 'Health check notices a dead target after',
+    unit: 'milliseconds',
+    hint: 'Until the check notices, the balancer keeps sending the dead target its share and those requests fail. After that it skips it. Off means it never notices. A real ALB check takes interval times unhealthy threshold, 60 seconds with the defaults.',
+    min: 0,
+    max: 120000,
+    step: 1000,
+    display: (v) => (v === 0 ? 'off' : formatMs(v)),
+  },
   rateLimitRps: {
     control: 'slider',
     term: 'rate-limiter',
@@ -1478,6 +1490,7 @@ const FIELD_GROUPS: { title: string; fields: ReadonlySet<Field> }[] = [
       'regions',
       'activeRegion',
       'failoverMs',
+      'healthCheckMs',
       'rateLimitRps',
       'burst',
       'errorThreshold',
@@ -2884,6 +2897,21 @@ export interface InspectorProps {
    * the broker's group order. Without it the groups are numbered instead.
    */
   readers?: readonly string[];
+  /** A selected section, shown when no component is selected. */
+  zone?: InspectorZone;
+}
+
+/**
+ * A zone: a section the student has selected. Failing it crashes everything
+ * inside it, which is how an availability zone goes dark.
+ */
+export interface InspectorZone {
+  label: string;
+  /** Components inside it that can fail, not counting the clients. */
+  count: number;
+  down: boolean;
+  onFail: () => void;
+  onRestore: () => void;
 }
 
 export type { InspectorFaults };
@@ -2906,6 +2934,7 @@ export function Inspector({
   onCopy,
   loop,
   readers,
+  zone,
 }: InspectorProps) {
   /**
    * The selection this panel is actually describing. `selectedNodes` wins
@@ -2925,7 +2954,29 @@ export function Inspector({
     return (
       <aside className="ins" aria-label="Inspector">
         <div className="ins-scroll scroll">
-          {selectedEdgeCount > 0 ? (
+          {zone && selectedEdgeCount === 0 ? (
+            <div className="ins-zone">
+              <p className="ins-empty">
+                {zone.label ? `Zone: ${zone.label}` : 'Zone'}.{' '}
+                {zone.count === 0
+                  ? 'Nothing inside it yet. Drag components into the frame to put them in this zone.'
+                  : `${zone.count} component${zone.count === 1 ? '' : 's'} inside.`}
+              </p>
+              {zone.count > 0 &&
+                (zone.down ? (
+                  <button type="button" className="btn" onClick={zone.onRestore}>
+                    Bring the zone back
+                  </button>
+                ) : (
+                  <button type="button" className="btn" onClick={zone.onFail}>
+                    Take the zone down
+                  </button>
+                ))}
+              <p className="ins-empty">
+                Crashes every component inside the frame at once, the way losing an availability zone does.
+              </p>
+            </div>
+          ) : selectedEdgeCount > 0 ? (
             <>
               <p className="ins-empty">
                 {selectedEdgeCount === 1

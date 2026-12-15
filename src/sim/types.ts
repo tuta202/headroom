@@ -228,6 +228,14 @@ export interface NodeConfig {
    * during this window fail with 'region-down' -- failover is not free.
    */
   failoverMs?: number;
+  /**
+   * Load balancer only: ms a target must have been down before the balancer
+   * stops sending it requests (interval x unhealthy threshold of a real health
+   * check). Until then it keeps routing to the dead target and those requests
+   * fail. 0 or unset means no health check. When every target is out the
+   * balancer routes to all of them again, as a real one does.
+   */
+  healthCheckMs?: number;
 
   /* ---- ratelimiter -------------------------------------------------- *
    * A token bucket in front of a downstream. It refills continuously in
