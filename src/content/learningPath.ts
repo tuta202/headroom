@@ -208,6 +208,10 @@ export const LEARNING_PATH: readonly PathTrack[] = [
         'gcp-three-tier',
         'See what a 60 second database failover costs when a cache is in front.',
       ),
+      ex(
+        'azure-three-tier',
+        'See what a 30 second database failover costs when a cache is in front.',
+      ),
       ch(
         'messages-that-come-back',
         'Set a queue timeout longer than the work it waits for.',

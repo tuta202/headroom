@@ -73,6 +73,13 @@ zone and zone b carries everything:
   gap Google's documentation gives: about 12 in 100 requests fail for 60 seconds when the primary
   is lost, because the cache keeps answering. There is no per-request pricing for Google yet, and
   its hardware prices were read on 2026-08-28 and are not refreshed.
+- **Azure.** Choosing Azure in Settings now names the autoscaler (Virtual Machine Scale Sets),
+  the region switch (Traffic Manager and a zone-redundant SQL Database) and the dead-letter queue
+  (Service Bus), gives Azure Monitor names for the balancer, SQL Database, Managed Redis and
+  Functions, and lists Application Gateway and Cosmos DB beside the boxes they fit.
+  `A three tier web app on Azure` uses the under 30 second failover Microsoft documents for a
+  zone-redundant database. Like Google, it has no per-request pricing and its hardware prices were
+  read on 2026-08-28.
 - **Two zone examples.** `Two availability zones` (a balancer in front of a server per zone) and
   `A Multi-AZ database` (a primary, a standby and a switch with a failover gap).
 - **Five challenges**, each pinned by a test that fails as handed over and passes with the

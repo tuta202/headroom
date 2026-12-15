@@ -63,6 +63,19 @@ const SQL_SPEC =
 
 const REDIS_SPEC = 'https://learn.microsoft.com/en-us/azure/redis/overview';
 
+/** Documentation pages the monitoring names below were read from. */
+const LB_METRICS_DOC =
+  'https://learn.microsoft.com/en-us/azure/load-balancer/monitor-load-balancer-reference';
+const SQL_METRICS_DOC =
+  'https://learn.microsoft.com/en-us/azure/azure-sql/database/monitoring-sql-database-azure-monitor-reference?view=azuresql';
+const REDIS_METRICS_DOC =
+  'https://learn.microsoft.com/en-us/azure/redis/monitor-cache-reference';
+const FUNCTIONS_METRICS_DOC =
+  'https://learn.microsoft.com/en-us/azure/azure-functions/monitor-functions-reference';
+
+/** The day the Cosmos DB billing basis was read; no rate is stored. */
+const BILLING_READ_ON = '2026-12-15';
+
 export const AZURE: Vendor = {
   id: 'azure',
   label: 'Microsoft Azure',
@@ -76,6 +89,29 @@ export const AZURE: Vendor = {
 
     lb: {
       product: 'Azure Load Balancer',
+      short: 'Load Balancer',
+      alsoSold: [
+        {
+          product: 'Azure Application Gateway',
+          note: 'Reads HTTP and can route on the URL path, which the balancer here does not. Its Azure Monitor metrics include TotalRequests, FailedRequests, HealthyHostCount and UnhealthyHostCount, and on the v2 SKU FailedRequests counts 5xx responses from both the gateway and the backend.',
+        },
+      ],
+      metrics: {
+        source: LB_METRICS_DOC,
+        namespace: 'Microsoft.Network/loadBalancers',
+        names: [
+          {
+            name: 'DipAvailability',
+            reading:
+              'The health probe status: what the probe currently says about the backends. A dead backend stays healthy until the probe notices.',
+          },
+          {
+            name: 'VipAvailability',
+            reading:
+              'Data path availability: whether the front end answers, probed from inside the region. No simulator reading matches it.',
+          },
+        ],
+      },
       note: 'Azure splits load balancing in two. Load Balancer works at the TCP and UDP level; Application Gateway reads HTTP and can route on the URL path. Balancing traffic across identical servers is the Load Balancer job.',
     },
 
@@ -87,6 +123,7 @@ export const AZURE: Vendor = {
      */
     service: {
       product: 'Azure Virtual Machines',
+      short: 'Virtual Machines',
       note: 'Virtual Machines is the size-and-price story a student can reason about. App Service and Container Apps run the same code with the machine hidden, which deploys more easily but hides the capacity number.',
       sizes: [
         {
@@ -158,6 +195,33 @@ export const AZURE: Vendor = {
      */
     cache: {
       product: 'Azure Managed Redis',
+      short: 'Managed Redis',
+      metrics: {
+        source: REDIS_METRICS_DOC,
+        namespace: 'Microsoft.Cache/redisEnterprise',
+        names: [
+          {
+            name: 'Cache Hits',
+            reading:
+              'Successful key lookups in each reporting interval. A rate metric whose default aggregation changed from total to average.',
+          },
+          {
+            name: 'Cache Misses',
+            reading:
+              'Failed key lookups. In a cache-aside design misses are expected, so a miss alone is not a fault.',
+          },
+          {
+            name: 'Connected Clients',
+            reading:
+              'Client connections to the cache, reported as the maximum over each interval.',
+          },
+          {
+            name: 'Evicted Keys',
+            reading:
+              'Items removed because the memory limit was reached. Memory is not modelled here.',
+          },
+        ],
+      },
       note: 'Azure Cache for Redis is the name in most tutorials, but Microsoft has set its retirement for 30 September 2028 and blocks new creation for existing customers from 1 October 2026. New work goes to Azure Managed Redis.',
       sizes: [
         {
@@ -217,6 +281,29 @@ export const AZURE: Vendor = {
      */
     db: {
       product: 'Azure SQL Database',
+      short: 'SQL Database',
+      alsoSold: [
+        {
+          product: 'Azure Cosmos DB',
+          note: 'Throughput is bought in request units a second, provisioned or autoscaled. A request over the rate is refused with a 429, and one hot partition key can throttle a container that has headroom overall. The Sharded store is the box that behaves like it.',
+        },
+      ],
+      metrics: {
+        source: SQL_METRICS_DOC,
+        namespace: 'Microsoft.Sql/servers/databases',
+        names: [
+          {
+            name: 'cpu_percent',
+            reading:
+              'Busy, roughly: CPU as a share of the workload limit, where the simulator counts slots in use, not CPU. Microsoft notes performance can be noticeably affected between 70 and 100 percent.',
+          },
+          {
+            name: 'connection_successful',
+            reading:
+              'Counts connections successfully established, not connections held open, so it is not the simulator reading of slots in use.',
+          },
+        ],
+      },
       note: 'The managed relational database. Azure also sells Database for PostgreSQL and for MySQL, the same idea with a different engine. SQL Database is the one Azure documents most deeply and prices per vCore.',
       sizes: [
         {
@@ -279,11 +366,13 @@ export const AZURE: Vendor = {
 
     queue: {
       product: 'Azure Service Bus queues',
+      short: 'Service Bus queues',
       note: 'Azure has two queue products. Storage queues are simpler and hold more data; Service Bus queues add what a job queue actually needs, including dead-lettering. Microsoft points work-queue designs at Service Bus.',
     },
 
     worker: {
       product: 'Azure Container Apps jobs',
+      short: 'Container Apps jobs',
       note: 'A worker pulls from a queue and scales with queue depth, which Container Apps jobs do natively. The same loop runs on a Virtual Machine, but then the scaling is yours to write.',
     },
 
@@ -294,79 +383,136 @@ export const AZURE: Vendor = {
 
     objectstore: {
       product: 'Azure Blob Storage (Hot tier)',
+      short: 'Blob Storage',
       note: 'Blob Storage is one product with several access tiers. Hot is the tier for data read often, which is what object storage usually means. Cool, Cold and Archive are the same blobs priced for data read rarely.',
     },
 
     searchindex: {
       product: 'Azure AI Search',
+      short: 'AI Search',
       note: 'Formerly Azure Cognitive Search. Same service, renamed.',
     },
 
     timeseriesdb: {
       product: 'Azure Data Explorer',
+      short: 'Data Explorer',
       note: 'Azure Time Series Insights was retired and this is where its workload went. Data Explorer is built for timestamped append-heavy data and queries it with KQL.',
     },
 
     graphdb: {
       product: 'Azure Cosmos DB for Apache Gremlin',
+      short: 'Cosmos DB Gremlin',
       note: 'Cosmos DB is one database with several APIs. Picking the Gremlin API at creation time is what makes an account a graph database.',
     },
 
     coldstorage: {
       product: 'Azure Blob Storage (Archive tier)',
+      short: 'Blob Archive',
       note: 'The same blobs as object storage, in the tier priced for data almost never read. Reading from Archive means rehydrating first, which takes hours, so it behaves like a different product.',
     },
 
     vectordb: {
       product: 'Azure AI Search',
+      short: 'AI Search',
       note: 'Azure has no standalone vector database. Vector search is a feature added to existing products: AI Search indexes vectors alongside text, Cosmos DB stores them next to documents. AI Search is the one built for retrieval.',
     },
 
     streambroker: {
       product: 'Azure Event Hubs',
+      short: 'Event Hubs',
       note: 'The partitioned append-only log, the same shape as Kafka. Event Hubs speaks the Kafka protocol, so Kafka clients connect unchanged.',
     },
 
     pubsub: {
       product: 'Azure Service Bus topics',
+      short: 'Service Bus topics',
       note: 'Fan-out to independent subscribers. Event Grid also fans out but is built for reacting to Azure resource events; topics are the general publish and subscribe primitive for your own messages.',
     },
 
     websocket: {
       product: 'Azure Web PubSub',
+      short: 'Web PubSub',
       note: 'Azure has two. SignalR Service carries the SignalR protocol and its client libraries; Web PubSub is plain WebSocket with no framework attached.',
     },
 
     apigateway: {
       product: 'Azure API Management',
+      short: 'API Management',
     },
 
     lambda: {
       product: 'Azure Functions',
+      short: 'Functions',
+      metrics: {
+        source: FUNCTIONS_METRICS_DOC,
+        namespace: 'Microsoft.Web/sites',
+        names: [
+          {
+            name: 'FunctionExecutionCount',
+            reading: 'Completed work: how many times the functions ran.',
+          },
+          {
+            name: 'FunctionExecutionUnits',
+            reading:
+              'Execution time and memory together, in megabyte milliseconds. The simulator has no memory size, so it has no matching reading.',
+          },
+        ],
+      },
     },
 
     cron: {
       product: 'Azure Functions timer trigger',
+      short: 'Functions timer',
       note: 'Azure has no separate scheduler product. A scheduled job is an ordinary Function with a timer trigger and a cron expression.',
     },
 
     ratelimiter: {
       product: 'Azure API Management rate-limit policy',
+      short: 'API Management limit',
       note: 'Not a product you buy. Rate limiting is a policy attached to an API Management API, or a rule in Front Door WAF to do it at the edge instead.',
     },
 
     replica: {
       product: 'Azure SQL Database geo-replica',
+      short: 'SQL geo-replica',
       note: 'Which feature depends on the goal: active geo-replication for a readable copy in another region, or the read scale-out replica included in Business Critical and Hyperscale for spreading read load.',
     },
 
     shard: {
       product: 'Azure Cosmos DB physical partition',
+      requests: {
+        perMillion: null,
+        unit: 'request units',
+        note: 'Cosmos DB bills in request units, provisioned or autoscaled, and a request over the rate is refused with a 429. The simulator has no request unit, so no figure is added.',
+        pricedOn: BILLING_READ_ON,
+        source:
+          'https://learn.microsoft.com/en-us/azure/cosmos-db/troubleshoot-request-rate-too-large',
+      },
+      short: 'Cosmos DB partition',
       note: 'Azure has no sharding product. Cosmos DB shards for you once you pick a partition key. For Azure SQL Database, sharding is something you build, with Elastic Database tools as a helper library.',
+    },
+
+    autoscaler: {
+      product: 'Virtual Machine Scale Sets autoscale',
+      short: 'VMSS autoscale',
+      note: "Autoscale adds and removes instances by rule. Each rule has its own cooldown and is checked on its own: a rule cannot fire again until its cooldown has passed. When rules disagree it scales in conservatively and removes the fewest instances. Instances are spread over the chosen zones on a best-effort basis unless zone balancing is enforced, and a scale set does not fail over between zones, so recovery after a zone outage is the builder's to arrange; a CPU rule can add instances in the zones that remain.",
+    },
+
+    region: {
+      product: 'Azure Traffic Manager (priority routing)',
+      short: 'Traffic Manager failover',
+      note: "Priority routing returns the first available endpoint and moves to the next when one is degraded, so a cutover takes the time to notice plus DNS caching, never zero. Microsoft's own example probes every 30 seconds and tolerates three failures, the profile's DNS TTL is a setting (its pages differ on the default), and it fails back by itself unless told not to. It stands in for Azure SQL Database zone redundancy as well: the platform fails a zone-redundant database over on its own, with typical downtime under 30 seconds and no data lost according to Microsoft's business continuity table. Losing a region needs geo-replication or a failover group, and that replication is asynchronous, so data can be lost.",
+    },
+
+    retryqueue: {
+      product: 'Azure Service Bus dead-letter queue',
+      short: 'Service Bus dead-letter',
+      note: 'A queue moves a message to its dead-letter queue after a set number of deliveries, 10 by default. The count goes up each time a message received in peek-lock mode is not completed before its lock expires, and the lock lasts one minute by default and at most five, so the lock duration plays the part of the visibility timeout: work slower than it is handed out again while the first attempt is still running.',
     },
 
     edgecompute: {
       product: 'Azure Front Door rules engine',
+      short: 'Front Door rules',
       note: 'Azure has no real equivalent of Cloudflare Workers. The rules engine rewrites and routes at the point of presence but does not run arbitrary code. IoT Edge is unrelated: it runs containers on hardware you own.',
     },
 

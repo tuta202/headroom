@@ -1052,6 +1052,42 @@ export const EXAMPLE_TASKS: readonly ExampleTask[] = [
     learned:
       'The dead VM cost about 20 seconds in which roughly 60 in 100 requests failed, until the health check pulled it out. The dead database cost 60 seconds, the gap Google gives for Cloud SQL, but only about 12 in 100 requests failed, because the cache kept answering the reads it had. Every layer has its own gap, and a cache in front of the database shrinks the longest one.',
   },
+  {
+    presetId: 'azure-three-tier',
+    goal: 'Lose a VM, then the database, and see what the cache saves.',
+    steps: [
+      {
+        text: 'Select VM in zone 1 and press Crash.',
+        when: [on(crashed('vm-1'))],
+        action: { kind: 'select', node: 'vm-1' },
+        ring: 'vm-1',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch the health check notice, and zone 2 take everything.',
+        when: [on(crashed('vm-1')), atLeast(served('vm-2'), 150), below(FAILING, 0.01)],
+        holdMs: HOLD,
+        ring: 'vm-2',
+        figs: [fig(served('vm-2'), 'zone 2 served'), FIG_FAILING],
+      },
+      {
+        text: 'Now select SQL primary and press Crash.',
+        when: [on(crashed('sql-a'))],
+        action: { kind: 'select', node: 'sql-a' },
+        ring: 'sql-a',
+        figs: [FIG_FAILING],
+      },
+      {
+        text: 'Watch only the requests the cache could not answer fail.',
+        when: [on(crashed('sql-a')), atLeast(FAILING, 0.05), below(FAILING, 0.3)],
+        holdMs: HOLD,
+        ring: 'cache',
+        figs: [FIG_FAILING, fig(served('cache'), 'cache served')],
+      },
+    ],
+    learned:
+      'The dead VM cost about 20 seconds in which roughly 60 in 100 requests failed, until the health check pulled it out. The dead database cost 30 seconds, the typical downtime Microsoft gives for a zone-redundant database, but only about 12 in 100 requests failed, because the cache kept answering the reads it had. Every layer has its own gap, and a cache in front of the database shrinks the longest one.',
+  },
 ];
 
 const BY_ID: ReadonlyMap<string, ExampleTask> = new Map(
