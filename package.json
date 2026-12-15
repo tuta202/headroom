@@ -1,5 +1,5 @@
 {
-  "name": "breakscale",
+  "name": "headroom",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -47,11 +47,7 @@
     "vitest": "^5.1.2"
   },
   "license": "MIT",
-  "description": "Build a system, load it until it breaks, and watch why",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/workersio/breakscale.git"
-  },
+  "description": "Build a system, push traffic through it, and see how much it can bear and where it breaks",
   "lint-staged": {
     "*.{ts,tsx,css,json,md}": "prettier --write"
   }

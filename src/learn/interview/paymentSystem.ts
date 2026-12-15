@@ -465,7 +465,7 @@ export const PAYMENT_SYSTEM: Question = {
             ref: BYTEBYTEGO_RECON,
           },
           {
-            say: 'Double-entry bookkeeping records every payment as a debit in one account and a credit in another, summing to zero. Breakscale stores writes, not accounts.',
+            say: 'Double-entry bookkeeping records every payment as a debit in one account and a credit in another, summing to zero. Headroom stores writes, not accounts.',
             ref: PRAGMATIC,
           },
           {

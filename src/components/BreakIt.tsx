@@ -40,7 +40,7 @@ import './BreakIt.css';
 import { CloseButton } from './CloseButton';
 
 /**
- * "Can you break it?": pick what has to hold, and Breakscale throws faults
+ * "Can you break it?": pick what has to hold, and Headroom throws faults
  * at the design until it gives way or runs out of tries.
  *
  * Docks where a brief does and uses its panel, sheet on a phone included,
@@ -537,7 +537,7 @@ function Picking({
   return (
     <>
       <p className="chal-brief">
-        Pick what has to hold. Breakscale throws faults at your design until it fails,
+        Pick what has to hold. Headroom throws faults at your design until it fails,
         or until it runs out of tries.
       </p>
       {search.goneId !== null ? (

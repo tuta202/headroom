@@ -791,7 +791,7 @@ function dropShareLink(): void {
 function handInRefused(opened: Exclude<HandInOpened, { ok: true }>): string {
   switch (opened.reason) {
     case 'unknown':
-      return 'Opened a design handed in for a challenge this version of Breakscale does not have. It opens as a plain design, without a check.';
+      return 'Opened a design handed in for a challenge this version of Headroom does not have. It opens as a plain design, without a check.';
     case 'changed':
       return `Opened a design handed in for an earlier version of ${opened.challenge.name}. The challenge has changed since, so it opens as a plain design, without a check.`;
     case 'unreadable':
@@ -3291,7 +3291,7 @@ export default function App() {
     } catch {
       toastSeq.current += 1;
       setToast({
-        text: 'That file could not be read. Choose a backup file saved from Breakscale (.json).',
+        text: 'That file could not be read. Choose a backup file saved from Headroom (.json).',
         id: toastSeq.current,
       });
       return;
@@ -5524,7 +5524,7 @@ export default function App() {
             voice. Two words, sentence case, no abbreviation — a student
             opening this should be able to say what it is out loud. */}
           <div className="app-brand">
-            <h1 className="app-title">Breakscale</h1>
+            <h1 className="app-title">Headroom</h1>
             <p className="app-tagline">Build it, load it, watch it break</p>
           </div>
 

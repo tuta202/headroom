@@ -23,7 +23,7 @@ import { sanitizeSeed } from './sim/seed';
 /**
  * Marker written into every exported file, and required on the way back
  * in. It is not security, it is a courtesy: a student who opens the wrong
- * JSON gets "this is not a Breakscale design" instead of a wall of field
+ * JSON gets "this is not a Headroom design" instead of a wall of field
  * complaints about a file that was never ours to begin with.
  */
 export const DESIGN_FILE_APP = 'breakscale';
@@ -165,12 +165,12 @@ export function parseDesignFile(text: string): DesignParseResult {
   }
 
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return { ok: false, error: 'That file does not hold a Breakscale design.' };
+    return { ok: false, error: 'That file does not hold a Headroom design.' };
   }
 
   const f = parsed as Partial<Record<keyof DesignFile, unknown>>;
   if (f.app !== DESIGN_FILE_APP) {
-    return { ok: false, error: 'That file does not hold a Breakscale design.' };
+    return { ok: false, error: 'That file does not hold a Headroom design.' };
   }
 
   const version =
@@ -179,7 +179,7 @@ export function parseDesignFile(text: string): DesignParseResult {
     return {
       ok: false,
       error:
-        'That design was saved by a newer version of Breakscale. Reload the page and try again.',
+        'That design was saved by a newer version of Headroom. Reload the page and try again.',
     };
   }
 

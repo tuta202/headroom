@@ -644,7 +644,7 @@ export const NOTIFICATION_SYSTEM: Question = {
             ref: AWS_RETRIES,
           },
           {
-            say: 'Templates and user settings. Filling a template, opt-outs and quiet hours are checks a worker makes before the send. Breakscale has no message content or preferences, and Hello Interview puts templates out of scope.',
+            say: 'Templates and user settings. Filling a template, opt-outs and quiet hours are checks a worker makes before the send. Headroom has no message content or preferences, and Hello Interview puts templates out of scope.',
             ref: HELLO_NOTIFY,
           },
           {

@@ -305,7 +305,7 @@ export function Settings({
                       <span className="st-row-label">Open a file</span>
                       <span className="st-hint">
                         {coarse
-                          ? 'A design you saved from Breakscale.'
+                          ? 'A design you saved from Headroom.'
                           : 'Or drop one straight onto the canvas.'}
                       </span>
                     </span>

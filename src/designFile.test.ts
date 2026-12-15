@@ -190,7 +190,7 @@ describe('hostile and damaged input', () => {
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.error).toMatch(/Breakscale design/);
+    expect(result.error).toMatch(/Headroom design/);
   });
 
   it('rejects a file written by a newer version', () => {

@@ -141,18 +141,18 @@ export function restoreBackup(text: string): BackupResult {
     };
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, error: 'That file does not hold a Breakscale backup.' };
+    return { ok: false, error: 'That file does not hold a Headroom backup.' };
   }
 
   const f = parsed as Partial<BackupFile>;
   if (f.app !== BACKUP_APP) {
-    return { ok: false, error: 'That file does not hold a Breakscale backup.' };
+    return { ok: false, error: 'That file does not hold a Headroom backup.' };
   }
   const version = typeof f.version === 'number' ? f.version : 0;
   if (version > BACKUP_VERSION) {
     return {
       ok: false,
-      error: 'That backup was made by a newer version of Breakscale.',
+      error: 'That backup was made by a newer version of Headroom.',
     };
   }
   if (!f.data || typeof f.data !== 'object') {
