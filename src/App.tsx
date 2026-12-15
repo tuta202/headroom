@@ -5924,7 +5924,15 @@ export default function App() {
             ) : null}
             {/* Hidden in a challenge too: it would narrate the answer. */}
             {!challenge && !learnShown ? (
-              <WhatHappened topology={topology} snapshot={snapshot} />
+              /* Keyed by the design's preset: loading another example swaps the
+                 whole topology, and without a fresh tracker the parts the two
+                 share (a client, a database) made the swap read as the
+                 reader's own edits ("You removed API Server") at 0.0s. */
+              <WhatHappened
+                key={presetId ?? 'own'}
+                topology={topology}
+                snapshot={snapshot}
+              />
             ) : null}
             {startShown ? (
               <StartHere

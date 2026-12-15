@@ -41,6 +41,16 @@ zone and zone b carries everything:
   so a least-loaded balancer picks it for every request until then, not for half of them.
 - **Availability zones.** A section on the canvas is a zone. Select one and take it down: every
   component inside it crashes at once (clients excluded).
+- **Two AWS reference examples.** `A three tier web app on AWS` (CloudFront, a load balancer,
+  a server and a Multi-AZ database in each of two zones, ElastiCache in front of the database):
+  losing a server costs about 60 in 100 requests for 20 seconds, losing the primary database about
+  12 in 100 for 30, because the cache keeps answering. `A serverless API on AWS` (API Gateway,
+  Lambda, DynamoDB): at 1,200 requests a second a concurrency limit of 30 refuses about a third
+  while the table is a quarter busy, and 60 clears it.
+- **CloudWatch names.** In AWS mode the inspector lists the monitoring names AWS documents for a
+  component (`Throttles`, `ApproximateAgeOfOldestMessage`, `HealthyHostCount` and so on) beside the
+  reading the simulator shows, and says where the two differ. Names are only given for products
+  whose documentation was read.
 - **Two zone examples.** `Two availability zones` (a balancer in front of a server per zone) and
   `A Multi-AZ database` (a primary, a standby and a switch with a failover gap).
 - **Four challenges**, each pinned by a test that fails as handed over and passes with the
