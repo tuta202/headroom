@@ -153,7 +153,7 @@ export function pushRecent(recent: readonly string[], id: string): string[] {
   return [id, ...recent.filter((r) => r !== id)].slice(0, RECENT_MAX);
 }
 
-const RECENT_KEY = 'breakscale.commands.v1';
+const RECENT_KEY = 'headroom.commands.v1';
 
 /** The recent list from this browser, or empty when storage is unavailable. */
 export function loadRecent(): string[] {

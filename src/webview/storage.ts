@@ -38,7 +38,7 @@ declare global {
 
 /** Message the host sends once, before the app is mounted. */
 interface SeedMessage {
-  type: 'breakscale:seed';
+  type: 'headroom:seed';
   entries: Record<string, string>;
 }
 
@@ -46,7 +46,7 @@ function isSeed(data: unknown): data is SeedMessage {
   return (
     typeof data === 'object' &&
     data !== null &&
-    (data as { type?: unknown }).type === 'breakscale:seed' &&
+    (data as { type?: unknown }).type === 'headroom:seed' &&
     typeof (data as { entries?: unknown }).entries === 'object'
   );
 }
@@ -64,7 +64,7 @@ function install(seed: Record<string, string>, api: VsCodeApi): void {
 
   const send = (): void => {
     api.postMessage({
-      type: 'breakscale:persist',
+      type: 'headroom:persist',
       entries: Object.fromEntries(map),
     });
   };
@@ -130,6 +130,6 @@ export function bridgeStorage(timeoutMs = 2000): Promise<void> {
 
     window.addEventListener('message', onMessage);
     const timer = setTimeout(done, timeoutMs);
-    api.postMessage({ type: 'breakscale:ready' });
+    api.postMessage({ type: 'headroom:ready' });
   });
 }

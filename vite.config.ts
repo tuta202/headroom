@@ -21,7 +21,7 @@ import { SITE_ORIGIN } from './tools/site.ts';
 function staticPage(name: string, render: () => string): Plugin {
   const route = `/${name}`;
   return {
-    name: `breakscale-${name}-page`,
+    name: `headroom-${name}-page`,
     apply: () => true,
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -60,12 +60,12 @@ function staticPage(name: string, render: () => string): Plugin {
  * publishing a canonical that claims to be production.
  */
 function siteOrigin(): Plugin {
-  const PLACEHOLDER = 'https://breakscale.vercel.app';
+  const PLACEHOLDER = 'https://headroom.vercel.app';
   const swap = (text: string) =>
     SITE_ORIGIN === PLACEHOLDER ? text : text.split(PLACEHOLDER).join(SITE_ORIGIN);
 
   return {
-    name: 'breakscale-site-origin',
+    name: 'headroom-site-origin',
     apply: 'build',
     transformIndexHtml: swap,
     generateBundle(_options, bundle) {

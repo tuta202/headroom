@@ -9,7 +9,7 @@ import {
 } from './exampleTask';
 
 /** Examples whose task card the student folded away, kept across visits. */
-export const TASK_HIDDEN_KEY = 'breakscale.task.v1';
+export const TASK_HIDDEN_KEY = 'headroom.task.v1';
 
 function loadHidden(): ReadonlySet<string> {
   try {

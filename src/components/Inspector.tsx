@@ -1039,7 +1039,7 @@ const FIELD_SPECS: Record<Field, FieldSpec> = {
   },
   healthCheckMs: {
     control: 'slider',
-    term: 'load-balancer',
+    term: 'health-check',
     label: 'Health check notices a dead target after',
     unit: 'milliseconds',
     hint: 'Until the check notices, the balancer keeps sending the dead target its share and those requests fail. After that it skips it. Off means it never notices. A real ALB check takes interval times unhealthy threshold, 60 seconds with the defaults.',
@@ -2973,8 +2973,8 @@ export function Inspector({
                   </button>
                 ))}
               <p className="ins-empty">
-                Crashes every component inside the frame at once, the way losing an
-                availability zone does.
+                Crashes every component inside the frame at once, the way losing an{' '}
+                <Term id="availability-zone">availability zone</Term> does.
               </p>
             </div>
           ) : selectedEdgeCount > 0 ? (

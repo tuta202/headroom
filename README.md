@@ -7,6 +7,13 @@ Headroom runs entirely in your browser. There is no account, no backend and no s
 Every number it shows is measured from a discrete-event simulation of real queues and slots, not
 computed from a formula.
 
+![Zone a is down: every request fails, the load balancer still sends traffic to it](docs/zone-down.png)
+
+A few seconds after the crash the health check has not noticed yet. Later the balancer skips the dead
+zone and zone b carries everything:
+
+![Zone b carries the whole load, no requests failing](docs/zone-recovered.png)
+
 > **Origin.** Headroom is built on [Breakscale](https://github.com/workersio/breakscale) (MIT,
 > Copyright (c) 2026 Breakscale contributors), taken at commit `bcb226d`. The simulator engine,
 > the 33 component types and most of the examples are theirs. This project takes it towards AWS
@@ -23,7 +30,7 @@ computed from a formula.
   amplify, deterministic runs for a given seed.
 - Fault injection on any part or connection, a search that tries to break your design, and
   correctness checks for lost writes, stale reads and double charges.
-- Six real outages to replay and fix, a glossary of 126 terms, and a guided path.
+- Six real outages to replay and fix, a glossary of 129 terms, and a guided path.
 - A vendor mode that names parts as AWS, Google Cloud or Azure products, with published sizes and
   prices (AWS prices read from the AWS Price List API on the date shown).
 

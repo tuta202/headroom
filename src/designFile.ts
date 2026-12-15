@@ -26,7 +26,7 @@ import { sanitizeSeed } from './sim/seed';
  * JSON gets "this is not a Headroom design" instead of a wall of field
  * complaints about a file that was never ours to begin with.
  */
-export const DESIGN_FILE_APP = 'breakscale';
+export const DESIGN_FILE_APP = 'headroom';
 
 /**
  * Format version of the file body.
@@ -42,7 +42,7 @@ export const DESIGN_FILE_VERSION = 1;
 /**
  * The extension every exported design carries.
  *
- * A bare `.breakscale` rather than `.breakscale.json`, following the same
+ * A bare `.headroom` rather than `.headroom.json`, following the same
  * choice Excalidraw makes with `.excalidraw`: the contents are JSON either
  * way, but a custom extension is what an operating system can associate with
  * an application, and it reads as a document belonging to this app rather
@@ -51,10 +51,10 @@ export const DESIGN_FILE_VERSION = 1;
  * `.json` stays accepted on import, so a file saved before this change, or
  * one a text editor helpfully renamed, still opens.
  */
-export const DESIGN_FILE_EXT = '.breakscale';
+export const DESIGN_FILE_EXT = '.headroom';
 
 /** What the file picker will offer, which is broader than what we write. */
-export const DESIGN_FILE_ACCEPT = '.breakscale,.breakscale.json,application/json';
+export const DESIGN_FILE_ACCEPT = '.headroom,.headroom.json,application/json';
 
 /** What one exported file holds. */
 export interface DesignFile {
@@ -79,7 +79,7 @@ export type DesignParseResult =
 
 /**
  * Serialise the current design, annotations included, as the text of a
- * `.breakscale` file.
+ * `.headroom` file.
  *
  * Deep copied on the way out so the caller's live topology can never be
  * reached through the value being written, and pretty printed with two

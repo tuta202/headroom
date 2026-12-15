@@ -73,7 +73,7 @@ beforeEach(() => {
   }));
   vi.stubGlobal('PointerEvent', FakePointerEvent);
   try {
-    localStorage.removeItem('breakscale.trafficKey.open');
+    localStorage.removeItem('headroom.trafficKey.open');
   } catch {
     // jsdom without storage: the key starts folded either way.
   }
@@ -121,7 +121,7 @@ function running(): Engine {
 
 describe('traffic dots on the canvas', () => {
   it('draws a dot layer, hides the dashes, and shows the key', () => {
-    localStorage.setItem('breakscale.trafficKey.open', '1');
+    localStorage.setItem('headroom.trafficKey.open', '1');
     mount(running());
     expect(container.querySelector('.cv-dots')).not.toBeNull();
     expect(container.querySelectorAll('.cv-dots path')).toHaveLength(7);
@@ -147,7 +147,7 @@ describe('traffic dots on the canvas', () => {
 
   it('shows still bars instead with reduced motion, split by the measured mix', () => {
     reduce = true;
-    localStorage.setItem('breakscale.trafficKey.open', '1');
+    localStorage.setItem('headroom.trafficKey.open', '1');
     const raf = vi.spyOn(window, 'requestAnimationFrame');
     mount(running());
     expect(container.querySelector('.cv-dots')).toBeNull();

@@ -535,7 +535,7 @@ export interface TrafficKeyProps {
   mode: 'moving' | 'still';
 }
 
-const KEY_STORE = 'breakscale.trafficKey.open';
+const KEY_STORE = 'headroom.trafficKey.open';
 
 /**
  * Folded the first time, on every screen: open, it sat over the end of the

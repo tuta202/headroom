@@ -43,7 +43,7 @@ function overTheWire(design: Topology): Topology {
 /** Through a hand-in link and back, as opening one does. */
 function handedIn(challenge: Challenge, design: Topology): Topology {
   const link = readHandIn(
-    new URL(handInHref('https://breakscale.test/', challenge, design)).search,
+    new URL(handInHref('https://headroom.test/', challenge, design)).search,
   );
   if (!link) throw new Error('no hand-in on the link');
   const opened = restoreHandIn(link, overTheWire(design));
@@ -156,7 +156,7 @@ describe('a hand-in link', () => {
     const design = freshStart(hold);
     design.nodes.find((n) => n.id === 'db')!.config.capacity = 10;
     const href = handInHref(
-      await buildShareUrl(designTopology(design), 'https://breakscale.test/'),
+      await buildShareUrl(designTopology(design), 'https://headroom.test/'),
       hold,
       design,
     );
@@ -195,16 +195,16 @@ describe('reading one', () => {
   it('takes its parameters off and leaves the rest', () => {
     expect(
       withoutHandIn(
-        'https://breakscale.test/?s=abc&challenge=hold-the-line&v=2&ids=0.1#k=z',
+        'https://headroom.test/?s=abc&challenge=hold-the-line&v=2&ids=0.1#k=z',
       ),
-    ).toBe('https://breakscale.test/?s=abc&challenge=hold-the-line#k=z');
+    ).toBe('https://headroom.test/?s=abc&challenge=hold-the-line#k=z');
   });
 });
 
 describe('opening one that does not fit', () => {
   const design = overTheWire(freshStart(hold));
   const good = readHandIn(
-    new URL(handInHref('https://breakscale.test/', hold, freshStart(hold))).search,
+    new URL(handInHref('https://headroom.test/', hold, freshStart(hold))).search,
   )!;
   const open = (patch: Partial<HandInLink>) =>
     restoreHandIn({ ...good, ...patch }, design);
@@ -255,7 +255,7 @@ describe('opening one that does not fit', () => {
     const region = brief('lose-a-region');
     const start = freshStart(region);
     const link = readHandIn(
-      new URL(handInHref('https://breakscale.test/', region, start)).search,
+      new URL(handInHref('https://headroom.test/', region, start)).search,
     )!;
     const us = start.nodes.findIndex((n) => n.id === 'us-api');
     const eu = start.nodes.findIndex((n) => n.id === 'eu-api');

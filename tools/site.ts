@@ -18,7 +18,12 @@
  */
 function fromEnv(): string | undefined {
   if (process.env.SITE_ORIGIN) return process.env.SITE_ORIGIN;
-  if (process.env.VERCEL_ENV === 'production') return undefined;
+  if (process.env.VERCEL_ENV === 'production') {
+    /* Vercel names the production domain itself, so the build needs no
+       SITE_ORIGIN just to say where it lives. */
+    const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    return prod ? `https://${prod}` : undefined;
+  }
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return undefined;
 }

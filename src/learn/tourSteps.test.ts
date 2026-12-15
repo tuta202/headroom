@@ -131,7 +131,7 @@ describe('who sees it', () => {
   });
 
   it('is never a returning visitor', () => {
-    localStorage.setItem('breakscale.session.v1', '{}');
+    localStorage.setItem('headroom.session.v1', '{}');
     expect(tourWanted()).toBe(false);
   });
 

@@ -29,7 +29,7 @@ class FakePointerEvent extends MouseEvent {
   }
 }
 
-const SESSION_KEY = 'breakscale.session.v1';
+const SESSION_KEY = 'headroom.session.v1';
 
 /** The reader's own design: something they made, not an example. */
 function ownDesign(): Topology {

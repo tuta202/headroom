@@ -84,7 +84,7 @@ import {
  */
 
 /** MIME type the palette sets on dragstart and the canvas checks for on drop. */
-export const NODE_DND_MIME = 'application/x-breakscale-node';
+export const NODE_DND_MIME = 'application/x-headroom-node';
 
 /**
  * One Lucide icon as its raw SVG primitives: [tagName, attributes] pairs.

@@ -24,7 +24,7 @@ import { questionById } from './interview/questions';
  * marked: the stored list is read the same way.
  * ------------------------------------------------------------------ */
 
-export const PATH_KEY = 'breakscale.path.v1';
+export const PATH_KEY = 'headroom.path.v1';
 
 /** Total load the clients offer: what the top bar's slider sets. */
 export function offeredLoad(topology: Topology): number {

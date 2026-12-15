@@ -28,7 +28,7 @@ class FakePointerEvent extends MouseEvent {
   }
 }
 
-const SESSION_KEY = 'breakscale.session.v1';
+const SESSION_KEY = 'headroom.session.v1';
 
 function ownDesign(): Topology {
   const client = { ...makeNode('client', 0, 0), id: 'mine-client', label: 'My client' };
@@ -314,7 +314,7 @@ describe('one rail at a time on a tablet held upright', () => {
   it('does not save the folded rail as the reader choice', () => {
     mount();
     expect(body().contains('has-library')).toBe(false);
-    const saved = JSON.parse(localStorage.getItem('breakscale.layout.v1') ?? '{}') as {
+    const saved = JSON.parse(localStorage.getItem('headroom.layout.v1') ?? '{}') as {
       library?: boolean;
     };
     expect(saved.library).not.toBe(false);

@@ -36,7 +36,7 @@ class FakePointerEvent extends MouseEvent {
   }
 }
 
-const SESSION_KEY = 'breakscale.session.v1';
+const SESSION_KEY = 'headroom.session.v1';
 
 /** The reader's own design: something they made, not an example. */
 function ownDesign(): Topology {
@@ -339,7 +339,7 @@ describe('opening something else from inside a brief', () => {
   it('leaves the brief for an imported file', async () => {
     mount();
     startChallenge(hold.name);
-    const file = new File([buildDesignFile(ownDesign(), 'Mine')], 'mine.breakscale', {
+    const file = new File([buildDesignFile(ownDesign(), 'Mine')], 'mine.headroom', {
       type: 'application/json',
     });
     const input = document.querySelector<HTMLInputElement>('.app-file-input')!;

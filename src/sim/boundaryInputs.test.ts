@@ -31,7 +31,7 @@ const edge = (id: string, from: string, to: string): SimEdge => ({
 /** Run a topology through the file parser the way an opened design is. */
 function opened(topology: Topology): Topology {
   const parsed = parseDesignFile(
-    JSON.stringify({ app: 'breakscale', version: 1, topology }),
+    JSON.stringify({ app: 'headroom', version: 1, topology }),
   );
   return parsed.ok ? parsed.topology : topology;
 }

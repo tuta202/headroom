@@ -4,7 +4,7 @@
  * corrupt or blocked storage reads as "nothing done", never as a failed boot.
  * ------------------------------------------------------------------ */
 
-export const LEARN_KEY = 'breakscale.learn.v1';
+export const LEARN_KEY = 'headroom.learn.v1';
 
 interface Stored {
   /** The furthest step reached in each question, 0-based. */

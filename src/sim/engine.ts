@@ -90,7 +90,7 @@ export const MAX_SLOW_FACTOR = 1000;
  *
  * The engine writes one array element per instance on every snapshot, so an
  * unbounded count is an unbounded allocation. A design does not only come from
- * the editor: a shared link, a `.breakscale` file and a restored session all
+ * the editor: a shared link, a `.headroom` file and a restored session all
  * carry `instances` straight through, and `isTopology` does not police it.
  */
 const MAX_INSTANCES = 512;

@@ -79,7 +79,7 @@ describe('#122: huge service settings draw finite times', () => {
   it('a design with serviceCv 1e200 reports finite latencies', () => {
     const t = parseDesignFile(
       JSON.stringify({
-        app: 'breakscale',
+        app: 'headroom',
         version: 1,
         topology: clientTo('service', { serviceCv: 1e200 }),
       }),
