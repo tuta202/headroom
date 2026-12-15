@@ -1246,6 +1246,95 @@ const FIXTURES: Record<string, BriefFixtures> = {
       fx('api to db cut', cut('api', 'db')),
     ],
   },
+  'survive-a-zone': {
+    answers: [
+      fx('health check 2s', set('alb', { healthCheckMs: 2000 })),
+      fx('health check 4s', set('alb', { healthCheckMs: 4000 })),
+      fx('health check 5s', set('alb', { healthCheckMs: 5000 })),
+    ],
+    wrong: [
+      fx('health check 8s, too slow', set('alb', { healthCheckMs: 8000 })),
+      fx('health check 12s, too slow', set('alb', { healthCheckMs: 12000 })),
+      fx('health check off', set('alb', { healthCheckMs: 0 })),
+      fx(
+        'bigger servers, over budget',
+        all(set('server-a', { capacity: 32 }), set('server-b', { capacity: 32 })),
+      ),
+      fx(
+        'long lines in the servers',
+        all(
+          set('server-a', { queueLimit: 1000 }),
+          set('server-b', { queueLimit: 1000 }),
+        ),
+      ),
+    ],
+    exploits: [
+      ...aroundEveryBrief(),
+      fx('the server in the dead zone deleted', remove('server-a')),
+    ],
+  },
+  'size-the-surviving-zone': {
+    answers: [
+      fx(
+        'both servers 16 slots',
+        all(set('server-a', { capacity: 16 }), set('server-b', { capacity: 16 })),
+      ),
+      fx(
+        'both servers 14 slots',
+        all(set('server-a', { capacity: 14 }), set('server-b', { capacity: 14 })),
+      ),
+      fx(
+        'both servers 2 machines of 8',
+        all(set('server-a', { instances: 2 }), set('server-b', { instances: 2 })),
+      ),
+    ],
+    wrong: [
+      fx('only the zone that fails made bigger', set('server-a', { capacity: 24 })),
+      fx(
+        'both 10 slots, still too few',
+        all(set('server-a', { capacity: 10 }), set('server-b', { capacity: 10 })),
+      ),
+      fx(
+        'health check made faster, which is held',
+        set('alb', { healthCheckMs: 1000 }),
+      ),
+      fx(
+        'long lines in the servers',
+        all(
+          set('server-a', { queueLimit: 1000 }),
+          set('server-b', { queueLimit: 1000 }),
+        ),
+      ),
+    ],
+    exploits: [
+      ...aroundEveryBrief(),
+      fx('the server in the dead zone deleted', remove('server-a')),
+      fx(
+        'both servers 64 slots, over budget',
+        all(set('server-a', { capacity: 64 }), set('server-b', { capacity: 64 })),
+      ),
+    ],
+  },
+  'fail-over-the-database': {
+    answers: [
+      fx('standby 4 slots', set('db-b', { capacity: 4 })),
+      fx('standby 8 slots', set('db-b', { capacity: 8 })),
+      fx(
+        'standby 2 machines of 4',
+        all(set('db-b', { capacity: 4 }), set('db-b', { instances: 2 })),
+      ),
+    ],
+    wrong: [
+      fx('only the primary made bigger', set('db-a', { capacity: 8 })),
+      fx('standby 2 slots, still too few', set('db-b', { capacity: 2 })),
+      fx('long line at the standby', set('db-b', { queueLimit: 1000 })),
+    ],
+    exploits: [
+      ...aroundEveryBrief(),
+      fx('the switch made instant, which is held', set('db-switch', { failoverMs: 0 })),
+      fx('the primary deleted', remove('db-a')),
+    ],
+  },
   'lose-a-region': {
     answers: [
       fx(
