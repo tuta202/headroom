@@ -152,3 +152,51 @@ describe('other products offered for a box', () => {
     expect(AWS.kinds.region?.note).toContain('only failover is modelled');
   });
 });
+
+describe('per-request prices', () => {
+  const billed = Object.entries(AWS.kinds).filter(([, m]) => m.requests);
+
+  it('are given for the products whose price lists were read', () => {
+    expect(billed.map(([k]) => k).sort()).toEqual(
+      [
+        'apigateway',
+        'lambda',
+        'pubsub',
+        'queue',
+        'retryqueue',
+        'shard',
+        'websocket',
+      ].sort(),
+    );
+  });
+
+  it('carry the rates AWS published on the date they were read', () => {
+    const rate = (k: keyof typeof AWS.kinds) => AWS.kinds[k]?.requests?.perMillion;
+    expect(rate('lambda')).toBe(0.2);
+    expect(rate('apigateway')).toBe(1);
+    expect(rate('websocket')).toBe(1);
+    expect(rate('queue')).toBe(0.4);
+    expect(rate('retryqueue')).toBe(0.4);
+    expect(rate('pubsub')).toBe(0.5);
+    // DynamoDB is billed per request unit, which is not modelled.
+    expect(rate('shard')).toBeNull();
+  });
+
+  it('each name a price list on the AWS pricing site and a date', () => {
+    for (const [kind, m] of billed) {
+      const r = m.requests!;
+      expect(r.source, `${kind} source`).toMatch(
+        /^https:\/\/pricing\.us-east-1\.amazonaws\.com\/offers\/v1\.0\/aws\/[A-Za-z]+\/current\/us-east-1\/index\.json$/,
+      );
+      expect(r.pricedOn, `${kind} date`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(r.note.length, `${kind} note`).toBeGreaterThan(40);
+      expect(r.note.includes('\u2014'), `${kind} dash`).toBe(false);
+    }
+  });
+
+  it('say what a figure leaves out', () => {
+    expect(AWS.kinds.lambda?.requests?.note).toContain('Duration');
+    expect(AWS.kinds.queue?.requests?.note).toContain('floor');
+    expect(AWS.kinds.shard?.requests?.note).toContain('no figure');
+  });
+});

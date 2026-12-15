@@ -84,6 +84,25 @@ export interface VendorMapping {
    */
   alsoSold?: readonly { product: string; note: string }[];
   /**
+   * How this product is billed per request, for one that has no hourly size:
+   * a function, a gateway, a queue. `perMillion` is dollars per million
+   * requests at the vendor's first price tier, or null where the product is
+   * billed per request but the simulator cannot count the billed unit (a
+   * DynamoDB read unit depends on item size, which is not modelled), in which
+   * case `note` says so and nothing is added to the total. Free tiers are not
+   * applied.
+   */
+  requests?: {
+    perMillion: number | null;
+    /** What one billed unit is, in the words of the vendor's price list. */
+    unit: string;
+    /** What the figure leaves out, or why there is no figure. */
+    note: string;
+    /** ISO date of the price list the rate came from. */
+    pricedOn: string;
+    source: string;
+  };
+  /**
    * The vendor's own monitoring names for this product, each beside the
    * simulator reading it stands nearest to. Only names read from the vendor's
    * documentation, with the page they came from. A name whose meaning differs

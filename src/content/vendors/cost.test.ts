@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { COST_NOTE, HOURS_PER_MONTH, costDesign, fleetSize, formatMoney } from './cost';
+import {
+  COST_NOTE,
+  COST_NOTE_WITH_REQUESTS,
+  HOURS_PER_MONTH,
+  REQUEST_COST_NOTE,
+  SECONDS_PER_MONTH,
+  costDesign,
+  fleetSize,
+  formatMoney,
+  perMonthAt,
+} from './cost';
 import { AWS } from './aws';
 import { GCP } from './gcp';
 import { sizesFor } from './lookup';
@@ -168,5 +178,87 @@ describe("a kind that shares another kind's sizes", () => {
     // sizes, so there is nothing honest to offer and it stays unpriced.
     expect(GCP.kinds.worker?.sizesFrom).toBeUndefined();
     expect(sizesFor('worker', GCP)).toEqual([]);
+  });
+});
+
+describe('per-request charges', () => {
+  const fn = node({
+    id: 'fn',
+    kind: 'lambda',
+    label: 'Fn',
+    config: defaultConfig('lambda'),
+  });
+  const gw = node({
+    id: 'gw',
+    kind: 'apigateway',
+    label: 'Gateway',
+    config: defaultConfig('apigateway'),
+  });
+  const q = node({
+    id: 'q',
+    kind: 'queue',
+    label: 'Queue',
+    config: defaultConfig('queue'),
+  });
+  const table = node({
+    id: 't',
+    kind: 'shard',
+    label: 'Table',
+    config: defaultConfig('shard'),
+  });
+  const none = () => null;
+
+  it('is rate times a month times the published price per million', () => {
+    // 100 a second for a 730 hour month is 262.8 million requests.
+    expect(SECONDS_PER_MONTH).toBe(730 * 3600);
+    expect(perMonthAt(100, 1)).toBeCloseTo(262.8, 6);
+    const cost = costDesign([fn], AWS, none, { fn: 100 });
+    expect(cost.requests).toHaveLength(1);
+    expect(cost.requests[0]?.perMonth).toBeCloseTo(262.8 * 0.2, 6);
+    expect(cost.perMonth).toBeCloseTo(262.8 * 0.2, 6);
+  });
+
+  it('adds every billed part to the total, largest first', () => {
+    const cost = costDesign([fn, gw, q], AWS, none, { fn: 100, gw: 100, q: 100 });
+    expect(cost.requests.map((r) => r.label)).toEqual(['Gateway', 'Queue', 'Fn']);
+    const sum = cost.requests.reduce((a, r) => a + r.perMonth, 0);
+    expect(cost.perMonth).toBeCloseTo(sum, 6);
+  });
+
+  it('bills nothing for a part that is serving nothing, and nothing without rates', () => {
+    expect(costDesign([fn], AWS, none, { fn: 0 }).perMonth).toBe(0);
+    expect(costDesign([fn], AWS, none).perMonth).toBe(0);
+    expect(costDesign([fn], AWS, none).requests[0]?.perSecond).toBe(0);
+  });
+
+  it('does not call a part billed per request unpriced', () => {
+    const cost = costDesign([fn, gw, q], AWS, none, { fn: 1, gw: 1, q: 1 });
+    expect(cost.unpriced).toEqual([]);
+  });
+
+  it('lists a part whose billed unit is not modelled, without adding to the total', () => {
+    const cost = costDesign([table], AWS, none, { t: 500 });
+    expect(cost.requests).toEqual([]);
+    expect(cost.notCounted).toHaveLength(1);
+    expect(cost.notCounted[0]?.note).toContain('item size');
+    expect(cost.perMonth).toBe(0);
+    expect(cost.unpriced).toEqual([]);
+  });
+
+  it('prices nothing at a vendor with no per-request data', () => {
+    const cost = costDesign([fn], GCP, none, { fn: 100 });
+    expect(cost.requests).toEqual([]);
+    expect(cost.perMonth).toBe(0);
+  });
+
+  it('never says compute only once per-request charges are in the total', () => {
+    expect(COST_NOTE_WITH_REQUESTS).not.toMatch(/compute only/i);
+    expect(COST_NOTE_WITH_REQUESTS).toMatch(/per-request/);
+    expect(COST_NOTE_WITH_REQUESTS).toMatch(/storage/);
+  });
+
+  it('says what it assumes', () => {
+    expect(REQUEST_COST_NOTE).toMatch(/never changes/);
+    expect(REQUEST_COST_NOTE).toMatch(/free tiers/);
   });
 });

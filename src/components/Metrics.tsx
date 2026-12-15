@@ -1653,6 +1653,18 @@ export function Metrics({
 }: MetricsProps) {
   const { system, history, failuresByReason } = snapshot;
 
+  /* What each part is completing a second, for the components billed per
+     request. Read every render rather than memoised: the engine updates its
+     per-node objects in place, so a memo keyed on them would never refresh.
+     Rounded to a tenth so a figure that is steady reads as steady. */
+  const requestRates: Record<string, number> = {};
+  for (const n of nodes ?? []) {
+    const t = snapshot.nodes[n.id]?.throughput;
+    if (typeof t === 'number' && Number.isFinite(t)) {
+      requestRates[n.id] = Math.round(t * 10) / 10;
+    }
+  }
+
   /* The trace names nodes by id; the reader knows them by the label on the
      canvas. Falling back to the id keeps a node that was renamed or deleted
      mid-trace readable rather than blank. */
@@ -1850,7 +1862,7 @@ export function Metrics({
         idleText={idle ? IDLE_TEXT[idle] : undefined}
       />
       {/* Renders nothing on generic, where there are no prices to show. */}
-      <Cost nodes={nodes ?? []} />
+      <Cost nodes={nodes ?? []} rates={requestRates} />
     </div>
   );
 }

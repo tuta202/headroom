@@ -49,6 +49,12 @@ zone and zone b carries everything:
   while the table is a quarter busy, and 60 clears it. `A canary release on AWS` weights 95 requests to the current version
   and 5 to the new one: a glitching new version fails about 2.5 in 100, against 49 in 100 if it had
   taken all the traffic.
+- **Per-request cost.** In AWS mode the cost panel also prices what is billed per request, at the
+  rate being served now held for a month: Lambda requests, API Gateway requests (HTTP API),
+  WebSocket messages, SQS and SNS requests. Rates are AWS's own, read from the Price List API on
+  2026-12-10, first tier, before free tiers. It says what each figure leaves out: Lambda duration
+  needs a memory size, an SQS message is several requests, and DynamoDB bills by item size, so
+  none of those is guessed.
 - **CloudWatch names.** In AWS mode the inspector lists the monitoring names AWS documents for a
   component (`Throttles`, `ApproximateAgeOfOldestMessage`, `HealthyHostCount` and so on) beside the
   reading the simulator shows, and says where the two differ. Names are only given for products

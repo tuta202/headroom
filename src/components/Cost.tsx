@@ -3,7 +3,13 @@ import type { SimNode } from '../sim/types';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
 import { sizesFor } from '../content/vendors/lookup';
-import { COST_NOTE, costDesign, formatMoney } from '../content/vendors/cost';
+import {
+  COST_NOTE,
+  COST_NOTE_WITH_REQUESTS,
+  REQUEST_COST_NOTE,
+  costDesign,
+  formatMoney,
+} from '../content/vendors/cost';
 import './Cost.css';
 
 /* ==========================================================================
@@ -21,26 +27,42 @@ import './Cost.css';
 
 export interface CostProps {
   nodes: readonly SimNode[];
+  /**
+   * Requests a second each node is completing now, by id, for the components
+   * billed per request. Omitted, only the hourly ones are priced.
+   */
+  rates?: Readonly<Record<string, number>>;
 }
 
-export const Cost = memo(function Cost({ nodes }: CostProps) {
+/** A rate as it is read on a bill line: "240 req/s", "0.4 req/s". */
+function formatRate(perSecond: number, unit: string): string {
+  const n = perSecond >= 10 ? Math.round(perSecond) : Math.round(perSecond * 10) / 10;
+  return `${n.toLocaleString('en-US')} ${unit}/s`;
+}
+
+export const Cost = memo(function Cost({ nodes, rates }: CostProps) {
   const vendor = useVendor();
   const sizes = useSizes();
 
   const cost = useMemo(
     () =>
-      costDesign(nodes, vendor, (node) => {
-        if (!vendor) return null;
-        const name = sizes[sizeKey(vendor.id, node.id)];
-        if (!name) return null;
-        return sizesFor(node.kind, vendor).find((s) => s.name === name) ?? null;
-      }),
-    [nodes, vendor, sizes],
+      costDesign(
+        nodes,
+        vendor,
+        (node) => {
+          if (!vendor) return null;
+          const name = sizes[sizeKey(vendor.id, node.id)];
+          if (!name) return null;
+          return sizesFor(node.kind, vendor).find((s) => s.name === name) ?? null;
+        },
+        rates,
+      ),
+    [nodes, vendor, sizes, rates],
   );
 
   if (!vendor) return null;
 
-  const priced = cost.nodes.length > 0;
+  const priced = cost.nodes.length > 0 || cost.requests.length > 0;
 
   return (
     <section className="ct" aria-label="Estimated cost">
@@ -60,8 +82,8 @@ export const Cost = memo(function Cost({ nodes }: CostProps) {
 
       {!priced ? (
         <p className="ct-empty">
-          Pick an instance size for a component in the inspector and its cost will
-          appear here.
+          Pick an instance size for a component in the inspector, or add one billed per
+          request, and its cost will appear here.
         </p>
       ) : (
         <>
@@ -80,6 +102,28 @@ export const Cost = memo(function Cost({ nodes }: CostProps) {
             ))}
           </ol>
 
+          {cost.requests.length > 0 && (
+            <ol className="ct-rows" aria-label="Billed per request">
+              {cost.requests.map((r) => (
+                <li key={r.nodeId} className="ct-row" title={r.note}>
+                  <span className="ct-name">{r.label}</span>
+                  <span className="ct-size">{formatRate(r.perSecond, r.unit)}</span>
+                  <span className="num ct-money">{formatMoney(r.perMonth)}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {cost.notCounted.length > 0 && (
+            <ul className="ct-unpriced ct-notcounted">
+              {cost.notCounted.map((n) => (
+                <li key={n.nodeId}>
+                  Not counted, {n.label}: {n.note}
+                </li>
+              ))}
+            </ul>
+          )}
+
           {cost.unpriced.length > 0 && (
             /* Said out loud. A total that quietly skips three components
                looks complete and is wrong by an unknown amount, which is
@@ -89,7 +133,10 @@ export const Cost = memo(function Cost({ nodes }: CostProps) {
             </p>
           )}
 
-          <p className="ct-note">{COST_NOTE}</p>
+          <p className="ct-note">
+            {cost.requests.length > 0 ? COST_NOTE_WITH_REQUESTS : COST_NOTE}
+          </p>
+          {cost.requests.length > 0 && <p className="ct-note">{REQUEST_COST_NOTE}</p>}
         </>
       )}
     </section>

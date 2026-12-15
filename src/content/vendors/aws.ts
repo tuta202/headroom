@@ -169,6 +169,21 @@ export const AURORA_CLUSTER = {
   source: 'https://aws.amazon.com/rds/aurora/faqs/',
 } as const;
 
+/**
+ * Per-request prices, read from the AWS Price List API on the date it
+ * published them (2026-12-10 for all five files below), US East (N. Virginia),
+ * first tier, free tiers not applied. One file per service: the offer code is
+ * not always the product name (SQS is `AWSQueueService`).
+ */
+const REQUESTS_PRICED_ON = '2026-12-10';
+const priceList = (offer: string) =>
+  `https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/${offer}/current/us-east-1/index.json`;
+const PRICE_LAMBDA = priceList('AWSLambda');
+const PRICE_API_GATEWAY = priceList('AmazonApiGateway');
+const PRICE_DYNAMODB = priceList('AmazonDynamoDB');
+const PRICE_SNS = priceList('AmazonSNS');
+const PRICE_SQS = priceList('AWSQueueService');
+
 export const AWS: Vendor = {
   id: 'aws',
   label: 'AWS',
@@ -499,6 +514,13 @@ export const AWS: Vendor = {
     queue: {
       product: 'Amazon SQS',
       short: 'SQS',
+      requests: {
+        perMillion: 0.4,
+        unit: 'requests',
+        note: 'A standard queue at $0.40 per million requests; FIFO is $0.50. SQS bills every API call, and a message takes several (send, receive, delete), while the simulator counts one per message, so this is a floor.',
+        pricedOn: REQUESTS_PRICED_ON,
+        source: PRICE_SQS,
+      },
       alsoSold: [
         {
           product: 'Amazon MQ',
@@ -611,6 +633,13 @@ export const AWS: Vendor = {
     pubsub: {
       product: 'Amazon SNS',
       short: 'SNS',
+      requests: {
+        perMillion: 0.5,
+        unit: 'requests',
+        note: 'Publish requests at $0.50 per million after the first million a month, which is not applied. Deliveries to subscribers are billed separately by protocol and are not counted.',
+        pricedOn: REQUESTS_PRICED_ON,
+        source: PRICE_SNS,
+      },
       alsoSold: [
         {
           product: 'Amazon EventBridge event bus',
@@ -623,18 +652,39 @@ export const AWS: Vendor = {
     websocket: {
       product: 'Amazon API Gateway (WebSocket API)',
       short: 'API Gateway WebSocket API',
+      requests: {
+        perMillion: 1.0,
+        unit: 'messages',
+        note: 'Messages only, at $1 per million for the first billion a month. Connection minutes are billed as well, at $0.25 per million, and are not counted here.',
+        pricedOn: REQUESTS_PRICED_ON,
+        source: PRICE_API_GATEWAY,
+      },
       note: 'A distinct API type from the REST and HTTP ones, because it holds the connection open and bills per connection-minute.',
     },
 
     apigateway: {
       product: 'Amazon API Gateway',
       short: 'API Gateway',
+      requests: {
+        perMillion: 1.0,
+        unit: 'requests',
+        note: 'The HTTP API rate, $1 per million for the first 300 million a month. A REST API costs $3.50 per million for the first 333 million. Counts completed requests.',
+        pricedOn: REQUESTS_PRICED_ON,
+        source: PRICE_API_GATEWAY,
+      },
       note: 'The HTTP API is the cheaper and simpler of the two request/response types; the REST API is the one with the fuller feature set.',
     },
 
     lambda: {
       product: 'AWS Lambda',
       short: 'Lambda',
+      requests: {
+        perMillion: 0.2,
+        unit: 'requests',
+        note: 'Requests only, at $0.20 per million. Duration is billed on top, by the memory given to the function and the seconds it runs (0.0000166667 dollars per GB-second at the first tier), and the simulator has no memory size, so it is not counted. Counts completed requests.',
+        pricedOn: REQUESTS_PRICED_ON,
+        source: PRICE_LAMBDA,
+      },
       alsoSold: [
         {
           product: 'AWS Step Functions',
@@ -707,6 +757,13 @@ export const AWS: Vendor = {
     shard: {
       product: 'Amazon DynamoDB',
       short: 'DynamoDB',
+      requests: {
+        perMillion: null,
+        unit: 'request units',
+        note: 'On-demand DynamoDB bills read request units at $0.125 per million and write request units at $0.625 per million, by item size. The simulator has no read and write split and no item size, so no figure is added.',
+        pricedOn: REQUESTS_PRICED_ON,
+        source: PRICE_DYNAMODB,
+      },
       metrics: {
         source:
           'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html',
@@ -766,6 +823,13 @@ export const AWS: Vendor = {
     retryqueue: {
       product: 'Amazon SQS dead-letter queue',
       short: 'SQS dead-letter queue',
+      requests: {
+        perMillion: 0.4,
+        unit: 'requests',
+        note: 'The same queue pricing as SQS itself, $0.40 per million for standard. One request per message is a floor: each attempt to receive one is a call as well.',
+        pricedOn: REQUESTS_PRICED_ON,
+        source: PRICE_SQS,
+      },
       metrics: {
         source:
           'https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html',

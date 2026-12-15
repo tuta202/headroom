@@ -64,15 +64,52 @@ export interface NodeCost {
   perMonth: number;
 }
 
+/** A component billed per request, at the rate it is handling right now. */
+export interface RequestCost {
+  nodeId: string;
+  label: string;
+  /** What one billed unit is: "requests", "messages". */
+  unit: string;
+  /** Billed units a second, as the simulator is serving them now. */
+  perSecond: number;
+  perMillion: number;
+  perMonth: number;
+  /** What the figure leaves out. */
+  note: string;
+}
+
+/** A component billed per request that the simulator cannot count the units of. */
+export interface NotCounted {
+  nodeId: string;
+  label: string;
+  note: string;
+}
+
 export interface DesignCost {
   nodes: NodeCost[];
+  /** Per-request charges, in the same total. Empty without rates. */
+  requests: RequestCost[];
+  /** Billed per request, with no figure because the unit is not modelled. */
+  notCounted: NotCounted[];
   perMonth: number;
   /** Components with no priced size, which the total therefore excludes. */
   unpriced: string[];
 }
 
+/** Seconds in the same 730-hour month the hourly figures use. */
+export const SECONDS_PER_MONTH = HOURS_PER_MONTH * 3600;
+
+/** What a steady rate of billed units costs over a month. */
+export function perMonthAt(perSecond: number, perMillion: number): number {
+  return (perSecond * SECONDS_PER_MONTH * perMillion) / 1_000_000;
+}
+
 /**
  * Cost a design, given the size chosen for each component.
+ *
+ * `rates` is the billed units a second each node is serving right now,
+ * by node id. Without it nothing is billed per request. The figure is a
+ * steady-state projection of the rate at this moment, not a forecast.
  *
  * `sizeOf` returns the size a node is running on, or null where the student
  * has not picked one. A component with no size is NOT guessed at: it is
@@ -83,12 +120,34 @@ export function costDesign(
   nodes: readonly SimNode[],
   vendor: Vendor | null,
   sizeOf: (node: SimNode) => VendorSize | null,
+  rates: Readonly<Record<string, number>> = {},
 ): DesignCost {
   const out: NodeCost[] = [];
+  const requests: RequestCost[] = [];
+  const notCounted: NotCounted[] = [];
   const unpriced: string[] = [];
-  if (!vendor) return { nodes: out, perMonth: 0, unpriced: [] };
+  if (!vendor) return { nodes: out, requests, notCounted, perMonth: 0, unpriced: [] };
 
   for (const node of nodes) {
+    const billed = vendor.kinds[node.kind]?.requests;
+    if (billed) {
+      // Billed per request, not per hour: it is neither sized nor "unpriced".
+      if (billed.perMillion === null) {
+        notCounted.push({ nodeId: node.id, label: node.label, note: billed.note });
+      } else {
+        const perSecond = Math.max(0, rates[node.id] ?? 0);
+        requests.push({
+          nodeId: node.id,
+          label: node.label,
+          unit: billed.unit,
+          perSecond,
+          perMillion: billed.perMillion,
+          perMonth: perMonthAt(perSecond, billed.perMillion),
+          note: billed.note,
+        });
+      }
+      continue;
+    }
     const size = sizeOf(node);
     if (!size || typeof size.pricePerHour !== 'number') {
       // A client is not a thing you rent, so it is not "unpriced" in the
@@ -112,9 +171,14 @@ export function costDesign(
   }
 
   out.sort((a, b) => b.perMonth - a.perMonth);
+  requests.sort((a, b) => b.perMonth - a.perMonth);
   return {
     nodes: out,
-    perMonth: out.reduce((sum, n) => sum + n.perMonth, 0),
+    requests,
+    notCounted,
+    perMonth:
+      out.reduce((sum, n) => sum + n.perMonth, 0) +
+      requests.reduce((sum, r) => sum + r.perMonth, 0),
     unpriced,
   };
 }
@@ -132,3 +196,11 @@ export function formatMoney(usd: number): string {
 /** The caveat, in one place, so it cannot drift between two surfaces. */
 export const COST_NOTE =
   'Compute only, at on-demand rates. A real bill also carries storage, network egress, backups and support, and discounts for commitment.';
+
+/** The caveat for the per-request part, kept beside the compute one. */
+export const REQUEST_COST_NOTE =
+  'Per-request charges are the rate being served now, held for a month, at the first price tier and before free tiers. They assume the load never changes.';
+
+/** The same caveat when per-request charges are in the total, so it never says "compute only". */
+export const COST_NOTE_WITH_REQUESTS =
+  'Hourly compute and per-request charges, at on-demand rates. A real bill also carries storage, network egress, backups and support, and discounts for commitment.';
