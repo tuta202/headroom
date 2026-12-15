@@ -1,3 +1,8 @@
+> **Origin.** This codebase was taken from [Breakscale](https://github.com/workersio/breakscale)
+> (MIT, Copyright (c) 2026 Breakscale contributors) at commit `bcb226d` and is developed on its
+> own from there, towards AWS-style components, availability zones and SAA-style scenarios. The
+> links and badges below still describe the original project. See [LICENSE](LICENSE).
+
 <p align="center">
   <img src="docs/banner.png" alt="Breakscale: build a system, load it until it breaks, watch why" width="100%" />
 </p>

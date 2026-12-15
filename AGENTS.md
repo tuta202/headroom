@@ -3,12 +3,20 @@
 Breakscale is a discrete-event system design simulator for CS students. `src/sim` is a pure
 simulation engine with no React, no DOM and no I/O; everything else is the interface around it.
 
-## Communication
+## About this project
 
-- Be succinct. Prefer code over prose.
-- Do not explain or teach unless asked.
-- Do not summarise your changes afterwards unless asked.
-- Do not apologise when corrected; give the correct answer.
+A fork in spirit of Breakscale (MIT, https://github.com/workersio/breakscale), taken at commit
+`bcb226d` and developed on its own. The goal here is to answer "when traffic rises, how much can
+what I built bear", with AWS-shaped components, availability zones and SAA-style scenarios. The
+original engine, components and tests are reused as they are; prefer extending them to rebuilding.
+
+- Check `src/sim` and `src/content/vendors` for what exists before adding anything.
+- `extension/`, `mcp/` and `worker/` are the original project's VS Code extension, MCP server and
+  share-link worker. They still point at its names and hosts (`mcp/package.json` bakes in
+  `links.breakscale.tech`). Do not build, publish or deploy them as they are.
+- Stored share links only work when `VITE_SHARE_API` is set; unset, the app uses fragment links
+  and sends nothing anywhere.
+- The husky hooks need bun and are not installed here (`npm install --ignore-scripts`).
 - State what you did not verify. An honest gap costs less than a confident wrong claim.
 
 ## Correctness
@@ -68,7 +76,7 @@ source order wins. Never declare `--k-*` in a class rule; fallbacks belong insid
 
 ## Testing
 
-- Run `bun run test` after every change and fix what breaks. Not `bun test`:
+- Run the tests after every change and fix what breaks. Use `npm run test` (vitest), not `bun test`:
   that runs bun's own runner, which skips the vitest config and its jsdom
   environment, and reports dozens of failures that are not real.
 - Test interaction with real `PointerEvent` sequences. `.click()` bypasses the layer that breaks.
@@ -116,11 +124,14 @@ The reader is a first-year student who has not taken a queueing theory course.
 ## Commands
 
 ```bash
-bun dev            # dev server on :5173
-bun run build      # typecheck + build
-bun run test       # vitest. NOT `bun test`, which bypasses the jsdom setup
-bun run lint
-bun run format
+npm run dev        # dev server on :5173
+npm run build      # typecheck + build
+npm run test       # vitest. The whole suite takes about 10 minutes on a slow machine
+npm run lint
+npm run format
 ```
 
-A pre-push hook runs all of it. Do not commit; leave that to the maintainer.
+Commit and push only when the owner asks. The whole suite can exceed vitest's default 120s
+timeout on a loaded machine (`verifyReadYourWrite`); rerun that file alone before suspecting it.
+`snapshot()` returns one object that is updated in place: copy the numbers you need before
+advancing again.
