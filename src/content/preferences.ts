@@ -77,9 +77,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   snapToGrid: true,
   minimap: false,
   trafficDots: true,
-  // Headroom is about AWS, so components carry their AWS product names from the
-  // first visit. Generic stays one click away in Settings.
-  vendor: 'aws',
+  // Generic stays the default: learn the idea first, the product names after.
+  // A vendor is one choice away in Settings.
+  vendor: 'generic',
   // Follow the OS until told otherwise. Picking light as the default would
   // flash a bright page at someone whose machine is set to dark.
   theme: 'system',
