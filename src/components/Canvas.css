@@ -1233,6 +1233,66 @@
   }
 }
 
+/* The per-part breakdown opens above the figure on hover, in a portal because
+   the strip clips. The strip passes pointer events through to the canvas, so
+   the cost opts back in. */
+.cv-ledger-cost {
+  position: relative;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.cv-cost-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  min-width: 340px;
+  max-width: 440px;
+  padding: var(--sp-3);
+  flex-direction: column;
+  gap: var(--sp-2);
+  white-space: normal;
+  color: var(--text-dim);
+  background: var(--surface);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-btn);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.16);
+}
+
+.cv-cost-title {
+  color: var(--text);
+  font-weight: var(--fw-med);
+}
+
+.cv-cost-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: var(--sp-3);
+  align-items: baseline;
+}
+
+.cv-cost-name {
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cv-cost-amount {
+  color: var(--text);
+  text-align: right;
+}
+
+.cv-cost-total {
+  border-top: var(--bw) solid var(--border);
+  padding-top: var(--sp-2);
+  font-weight: var(--fw-med);
+}
+
+.cv-cost-note {
+  font-size: var(--fs-xs, 12px);
+}
+
 @media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
   .cv-ledger-cost {
     display: none;

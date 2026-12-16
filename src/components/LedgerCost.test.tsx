@@ -28,6 +28,14 @@ function snapshotOf(t: Topology, seconds = 6): SimSnapshot {
 
 const text = () => container.textContent ?? '';
 
+/** Hover the figure, which opens the breakdown in a portal on the body. */
+const hover = () =>
+  act(() => {
+    container
+      .querySelector('.cv-ledger-cost')!
+      .dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+  });
+
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
     true;
@@ -64,9 +72,10 @@ describe('the cost in the ledger', () => {
     expect(text()).toMatch(
       /Cost about \$[\d,.]+\/mo, about \$[\d,.]+ per million requests/,
     );
-    const title = container.querySelector('.cv-ledger-cost')?.getAttribute('title');
-    expect(title).toContain('Estimated');
-    expect(title).toContain('Not counted: Load balancer');
+    hover();
+    const pop = document.querySelector('.cv-cost-pop')?.textContent ?? '';
+    expect(pop).toContain('estimated');
+    expect(pop).toContain('Not counted: Load balancer');
   });
 
   it('prices a million requests lower when the same boxes carry more load', async () => {
@@ -88,5 +97,53 @@ describe('the cost in the ledger', () => {
     const b = await perMillion(heavy);
     expect(a).toBeGreaterThan(0);
     expect(b).toBeLessThan(a);
+  });
+
+  it('adds up what the run has cost, and starts again when the clock goes back', async () => {
+    setPreference('vendor', 'aws');
+    const t = topo('multi-az');
+    const e = new Engine(t, 1);
+    const at = (seconds: number): SimSnapshot => {
+      while (e.snapshot().system.timeMs < seconds * 1000) e.advance(1000 / 60);
+      return structuredClone(e.snapshot());
+    };
+    const spent = async (snap: SimSnapshot): Promise<number> => {
+      act(() => root.render(<LedgerCost nodes={t.nodes} snapshot={snap} />));
+      for (let i = 0; i < 40 && !text().includes('$'); i++) {
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 25));
+        });
+      }
+      const m = /\$([\d,.]+) spent/.exec(text());
+      return Number((m?.[1] ?? 'NaN').replace(/,/g, ''));
+    };
+    const early = await spent(at(5));
+    const later = await spent(at(20));
+    expect(early).toBeGreaterThan(0);
+    expect(later).toBeGreaterThan(early);
+    const again = await spent(structuredClone(snapshotOf(t, 1)));
+    expect(again).toBeLessThan(later);
+  });
+
+  it('lists each part with its own figure, and they add up to the total', async () => {
+    setPreference('vendor', 'aws');
+    const t = topo('multi-az');
+    act(() => root.render(<LedgerCost nodes={t.nodes} snapshot={snapshotOf(t)} />));
+    for (let i = 0; i < 40 && !text().includes('$'); i++) {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 25));
+      });
+    }
+    const money = (el: Element | null) =>
+      Number((el?.textContent ?? 'NaN').replace(/[$,]/g, ''));
+    hover();
+    const rows = [...document.querySelectorAll('.cv-cost-row:not(.cv-cost-total)')];
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    const names = rows.map((r) => r.querySelector('.cv-cost-name')?.textContent);
+    expect(names).toContain('Server in zone a');
+    const sum = rows.reduce((a, r) => a + money(r.querySelector('.cv-cost-amount')), 0);
+    const total = money(document.querySelector('.cv-cost-total .cv-cost-amount'));
+    // Each line is rounded to the cent or the tenth of a cent.
+    expect(Math.abs(sum - total)).toBeLessThan(total * 0.005 + 0.01);
   });
 });

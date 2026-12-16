@@ -50,7 +50,8 @@ zone and zone b carries everything:
   second it can take and per 1,000 it can still take with a zone down, and you can pin a result to
   see what a change costs against what it buys. With a cloud chosen, the strip at the bottom left
   of the canvas also shows what the design costs at the load now, a month and per million
-  requests, so you see the price move as you change the load or the design.
+  requests and what the run has cost so far, so you see the price move as you change the load or
+  the design.
 - **Three AWS reference examples.** `A three tier web app on AWS` (CloudFront, a load balancer,
   a server and a Multi-AZ database in each of two zones, ElastiCache in front of the database):
   losing a server costs about 60 in 100 requests for 20 seconds, losing the primary database about
