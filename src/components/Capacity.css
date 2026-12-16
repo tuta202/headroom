@@ -1,0 +1,164 @@
+/* ==========================================================================
+   How much it can bear. Owns .cp-* only; the dialog frame is .rv-* from
+   Review.css, and every colour and size is a token from index.css.
+   ========================================================================== */
+
+.cp-card {
+  width: min(680px, 100%);
+}
+
+.cp-slo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-5);
+  margin: 0;
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.cp-legend {
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-med);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.cp-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.cp-input {
+  width: 6ch;
+  padding: var(--sp-1) var(--sp-2);
+  border: var(--bw) solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.cp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.cp-progress {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.cp-result,
+.cp-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.cp-block {
+  padding-top: var(--sp-4);
+  border-top: var(--bw) solid var(--border);
+}
+
+.cp-big {
+  margin: 0;
+  font-size: var(--fs-xl, 1.5rem);
+  font-weight: var(--fw-med);
+  color: var(--text);
+}
+
+.cp-unit {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-reg, 400);
+  color: var(--text-dim);
+}
+
+.cp-sub,
+.cp-why,
+.cp-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--text-dim);
+}
+
+.cp-why {
+  color: var(--text);
+}
+
+.cp-headline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.cp-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-5);
+  margin: 0;
+}
+
+.cp-figures div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.cp-figures dt {
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+
+.cp-figures dd {
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-med);
+  color: var(--text);
+}
+
+/* A word on every chip, so the verdict never rests on colour alone. */
+.rv-chip.cp-ok {
+  color: var(--ok);
+  background: var(--surface-sunken, transparent);
+}
+
+.cp-compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+.cp-compare caption {
+  padding-bottom: var(--sp-2);
+  text-align: left;
+}
+
+.cp-compare th,
+.cp-compare td {
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: var(--bw) solid var(--border);
+  text-align: right;
+}
+
+.cp-compare th[scope='row'],
+.cp-compare thead th:first-child {
+  text-align: left;
+  font-weight: var(--fw-reg, 400);
+  color: var(--text-dim);
+}
+
+@media (max-width: 639px) {
+  .cp-slo {
+    flex-direction: column;
+  }
+}

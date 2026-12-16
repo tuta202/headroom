@@ -1,3 +1,4 @@
+import { NODE_W, NODE_H } from './nodeBox';
 import { dialogOpen } from '../present';
 import {
   createElement,
@@ -155,8 +156,7 @@ import './Canvas.css';
  * three pairs.
  * ------------------------------------------------------------------ */
 
-export const NODE_W = 184;
-export const NODE_H = 88;
+export { NODE_W, NODE_H };
 /** Radii come from the design scale (3/4/6). The node body is the 6. */
 const NODE_R = 6;
 /** The spotlight ring's gap from the node, and its tag's size. */

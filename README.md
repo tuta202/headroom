@@ -41,6 +41,14 @@ zone and zone b carries everything:
   so a least-loaded balancer picks it for every request until then, not for half of them.
 - **Availability zones.** A section on the canvas is a zone. Select one and take it down: every
   component inside it crashes at once (clients excluded).
+- **How much can it bear.** One button plays the design at rising load until it stops meeting an
+  objective you set (default: the slowest 1 in 100 under 300ms, under 1% failing), then does it
+  again with each zone down. It reports the most load it takes, the headroom over what it is
+  offered, the part that gave out first, and what is left with a zone gone. On the two zone
+  example that is about 600 requests a second with both zones up and about 410 with either down,
+  which is one server's worth. With a cloud chosen it also prices the design, per 1,000 requests a
+  second it can take and per 1,000 it can still take with a zone down, and you can pin a result to
+  see what a change costs against what it buys.
 - **Three AWS reference examples.** `A three tier web app on AWS` (CloudFront, a load balancer,
   a server and a Multi-AZ database in each of two zones, ElastiCache in front of the database):
   losing a server costs about 60 in 100 requests for 20 seconds, losing the primary database about
@@ -128,6 +136,13 @@ npm run build
   A consumer slower than the queue's timeout is redelivered, which is the visibility timeout
   failure; that is a measured behaviour of the existing retry queue, not a separate setting.
 - Database failover is a switch with a configurable gap, not a replication protocol.
+- The limit is for steady load at one seed, not for bursts, and the search stops within a few
+  percent. A zone loss is played from the start and given time for the balancers to notice, so it
+  measures the design after it has recovered; the gap before that is reported from the settings,
+  not measured. A part with no instance size chosen is priced at the smallest size with at least
+  as many slots (one slot to a vCPU), or as copies of the largest, and the report says so. The
+  slots in the examples are for teaching and are not tied to a real instance, so the dollar
+  figure for an example is an illustration; choose sizes in the inspector for one you mean.
 - DynamoDB's provisioned and on-demand capacity, adaptive capacity and throttling errors are not
   modelled: a shard is a partition with a fixed number of slots. A replica does not take over from
   a failed primary, so Aurora's replica failover is described, not simulated.

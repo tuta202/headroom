@@ -1,7 +1,7 @@
 import { isSection, type Section } from '../sim/annotations';
 import type { Engine } from '../sim/engine';
 import type { SimNode, Topology } from '../sim/types';
-import { NODE_H, NODE_W } from './Canvas';
+import { NODE_H, NODE_W } from './nodeBox';
 
 /**
  * Availability zones are sections. A section already groups whatever sits

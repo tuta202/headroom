@@ -73,6 +73,7 @@ const actions = (): CommandActions => {
     path: fn(),
     designs: fn(),
     review: fn(),
+    capacity: fn(),
     shortcuts: fn(),
     settings: fn(),
   };

@@ -84,6 +84,7 @@ export interface CommandActions {
   share: () => void;
   breakIt: () => void;
   review: () => void;
+  capacity: () => void;
   glossary: (id?: string) => void;
   examples: () => void;
   challenges: () => void;
@@ -312,6 +313,23 @@ export function buildCommands(
         ? { disabled: f.breakBlocked }
         : {}),
     run: a.breakIt,
+  });
+  push({
+    id: 'share.capacity',
+    label: 'How much can it bear',
+    group: 'Share',
+    keywords: [
+      'capacity',
+      'limit',
+      'headroom',
+      'load',
+      'cost',
+      'zone',
+      'breaking point',
+      'rps',
+    ],
+    ...(f.inChallenge ? { disabled: 'Off during a challenge.' } : {}),
+    run: a.capacity,
   });
   push({
     id: 'share.review',

@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { Capacity } from './Capacity';
+import { setPreference } from '../content/preferences';
+import { PRESETS } from '../sim/presets';
+import type { Topology } from '../sim/types';
+
+/**
+ * The capacity dialog: it waits to be asked, says what it is doing while it
+ * runs, shows the limit and what a zone loss leaves, and hands parts to the
+ * app. The numbers themselves are held by learn/capacity.test.ts.
+ */
+
+let container: HTMLDivElement;
+let root: Root;
+
+const topo = (id: string): Topology =>
+  structuredClone(PRESETS.find((p) => p.id === id)!.topology);
+
+function mount(
+  props: Partial<Parameters<typeof Capacity>[0]> & { topology: Topology },
+) {
+  const onClose = vi.fn();
+  const onShow = vi.fn();
+  act(() =>
+    root.render(<Capacity open onClose={onClose} onShow={onShow} {...props} />),
+  );
+  return { onClose, onShow };
+}
+
+const text = () => document.body.textContent ?? '';
+const button = (label: string): HTMLButtonElement | undefined =>
+  [...document.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes(label),
+  ) as HTMLButtonElement | undefined;
+
+async function until(check: () => boolean, ms = 60_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out waiting for the dialog');
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 25));
+    });
+  }
+}
+
+beforeEach(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+    true;
+  localStorage.clear();
+  // Remembered between renders in this process, so put it back.
+  setPreference('vendor', 'generic');
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.body.innerHTML = '';
+});
+
+describe('the capacity dialog', () => {
+  it('waits to be asked rather than running on open', () => {
+    mount({ topology: topo('single-server') });
+    expect(
+      document.querySelector('[role="dialog"]')?.getAttribute('aria-labelledby'),
+    ).toBe('cp-title');
+    expect(button('Work it out')).toBeDefined();
+    expect(document.querySelector('.cp-result')).toBeNull();
+  });
+
+  it('asks for something on the canvas first when it is empty', () => {
+    mount({ topology: { nodes: [], edges: [] } });
+    expect(text()).toContain('Add something to the canvas first');
+    expect(button('Work it out')).toBeUndefined();
+  });
+
+  it('works out a limit, names the part holding it back, and can show it', async () => {
+    const { onShow, onClose } = mount({ topology: topo('single-server') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(document.querySelector('.cp-big')?.textContent).toMatch(/rps/);
+    expect(text()).toContain('headroom');
+    expect(text()).toContain('At the load that missed');
+    await act(async () => button('Show on the canvas')!.click());
+    expect(onShow).toHaveBeenCalledWith(['db']);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('reports what is left with a zone down, and who would notice', async () => {
+    mount({ topology: topo('multi-az') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(text()).toContain('Losing a zone');
+    expect(text()).toContain('Availability zone a down');
+    expect(text()).toContain('20s');
+    expect(text()).toContain('Carries today');
+  });
+
+  it('offers to price it when no cloud is chosen, and prices it once one is', async () => {
+    mount({ topology: topo('multi-az') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(text()).toContain('Pick a cloud');
+    await act(async () => button('Price it on AWS')!.click());
+    await until(() => text().includes('a month'));
+    expect(text()).toContain('Per 1,000 rps it can take');
+    expect(text()).toContain('Estimated, no size chosen');
+  });
+
+  it('pins a result and compares the next one with it', async () => {
+    mount({ topology: topo('multi-az') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    await act(async () => button('Price it on AWS')!.click());
+    await until(() => button('Pin this to compare') !== undefined);
+    await act(async () => button('Pin this to compare')!.click());
+    expect(document.querySelector('.cp-compare')).not.toBeNull();
+    expect(text()).toContain('Cost a month');
+    expect(text()).toContain('same');
+  });
+});

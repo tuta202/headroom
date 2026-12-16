@@ -197,6 +197,7 @@ import type { BootParams } from './urlParams';
 import { Settings } from './components/Settings';
 import { MainMenu, type MenuItem } from './components/MainMenu';
 import { Designs } from './components/Designs';
+import { Capacity } from './components/Capacity';
 import { Review } from './components/Review';
 import { getDesign, saveDesign } from './savedDesigns';
 import { downloadBackup, restoreBackup } from './backup';
@@ -1175,6 +1176,7 @@ export default function App() {
   const fullscreen = useFullscreen();
   const [designsOpen, setDesignsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [capacityOpen, setCapacityOpen] = useState(false);
 
   /**
    * Whether the canvas has reached storage yet.
@@ -1534,6 +1536,16 @@ export default function App() {
           if (challengeLiveRef.current !== null) return;
           setBreakOpen(true);
           setIncidentId(null);
+        },
+      },
+      {
+        label: 'How much can it bear',
+        icon: 'M3 20h18M6 20V10M12 20V4M18 20v-7',
+        // Plays the reader's own design at rising load, so it waits for the
+        // workspace like the review does.
+        onSelect: () => {
+          if (challengeLiveRef.current !== null) return;
+          setCapacityOpen(true);
         },
       },
       {
@@ -5485,6 +5497,7 @@ export default function App() {
           setIncidentId(null);
         },
         review: () => setReviewOpen(true),
+        capacity: () => setCapacityOpen(true),
         glossary: openGlossary,
         examples: () => setExamplesOpen(true),
         challenges: () => setChallengesOpen(true),
@@ -6405,6 +6418,12 @@ export default function App() {
         tabIndex={-1}
         aria-hidden="true"
         onChange={handleRestorePick}
+      />
+      <Capacity
+        open={capacityOpen}
+        onClose={() => setCapacityOpen(false)}
+        topology={topology}
+        onShow={(ids) => setSelectedIds(new Set(ids))}
       />
       <Review
         open={reviewOpen}
