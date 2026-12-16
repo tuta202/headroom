@@ -235,13 +235,24 @@ function meterCost(
     }
     case 'busy': {
       if (!size) return null;
-      const gb = busy * size.memory;
-      const vcpu = busy * (size.vcpu ?? 0);
+      // Seconds of an instance billed a second. Alone, each request is its own
+      // instance and the answer is the running time. Where an instance holds up
+      // to `sharedBy` requests it is billed while any is running: with steady
+      // arrivals an instance carrying c requests on average is idle a share
+      // e^-c of the time, so n instances cost n x (1 - e^(-busy / n)).
+      let seconds = busy;
+      let detail = `${fmt(busy)} running on average`;
+      if (charge.sharedBy && busy > 0) {
+        const n = Math.max(1, Math.ceil(busy / charge.sharedBy));
+        seconds = n * (1 - Math.exp(-busy / n));
+        detail = `${fmt(busy)} requests at once on ${n} instance${n === 1 ? '' : 's'}, billed ${fmt(seconds)} a second`;
+      }
       const perSecond =
-        gb * (charge.perGbSecond ?? 0) + vcpu * (charge.perVcpuSecond ?? 0);
+        seconds * size.memory * (charge.perGbSecond ?? 0) +
+        seconds * (size.vcpu ?? 0) * (charge.perVcpuSecond ?? 0);
       return {
         perMonth: perSecond * SECONDS_PER_MONTH,
-        detail: `${fmt(busy)} running on average, ${size.name}`,
+        detail: `${detail}, ${size.name}`,
         assumed: false,
         note,
       };

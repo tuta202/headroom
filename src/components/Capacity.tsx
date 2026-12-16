@@ -14,6 +14,7 @@ import {
   DEFAULT_SLO,
   capacityReport,
   headroom,
+  weakestZone,
   zonesOf,
   type CapacityReport,
   type Limit,
@@ -331,10 +332,27 @@ function Result({
         : null,
     [design, vendor, sizes, report, assume],
   );
-  const summary = useMemo(
-    () => (priced ? summarise(new Date().toLocaleTimeString(), report, priced) : null),
-    [priced, report],
-  );
+  const summary = useMemo(() => {
+    if (!priced || !vendor) return null;
+    const at = (
+      usage:
+        { rates: Record<string, number>; busy: Record<string, number> } | undefined,
+    ) =>
+      usage
+        ? priceDesign(
+            design.nodes,
+            vendor,
+            (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
+            usage.rates,
+            { busy: usage.busy, assume },
+          )
+        : undefined;
+    const weakest = weakestZone(report);
+    return summarise(new Date().toLocaleTimeString(), report, priced, {
+      healthy: at(report.healthy.usage),
+      zone: at(weakest?.limit.usage),
+    });
+  }, [priced, report, design, vendor, sizes, assume]);
 
   const head = report.healthy;
   const headWhy = useMemo(() => explain(design, head), [design, head]);
@@ -548,9 +566,9 @@ function CostBlock({
       </p>
       {cost.meters.length > 0 && (
         <p className="cp-note">
-          Charges that follow the load (requests, running time, data) are worked out at
-          the load offered now, not at the limit, so the figures per 1,000 rps include
-          them at that load.
+          The monthly figure is at the load offered now. The figures per 1,000 rps are
+          the cost of running at the limit, with charges that follow the load (requests,
+          running time, data) worked out at that load.
         </p>
       )}
 

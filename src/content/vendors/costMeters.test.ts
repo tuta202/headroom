@@ -62,7 +62,7 @@ describe('time spent working', () => {
     expect(cost.meters.find((m) => m.charge === 'Duration')?.perMonth).toBe(0);
   });
 
-  it('bills a container by vCPU-seconds and GiB-seconds together', () => {
+  it('bills a container by vCPU-seconds and GiB-seconds together, for the time it is busy', () => {
     const size = sizesFor('lambda', GCP).find((s) => s.name === '2 vCPU, 2 GiB')!;
     const cost = costDesign(
       [node('lambda')],
@@ -72,10 +72,61 @@ describe('time spent working', () => {
       { busy: { n: 3 } },
     );
     const run = cost.meters.find((m) => m.charge.startsWith('CPU and memory'))!;
+    // Three requests at once on one instance: it is billed while any runs, which
+    // is all but e^-3 of the time.
+    const billed = 1 - Math.exp(-3);
     expect(run.perMonth).toBeCloseTo(
-      (3 * 2 * 0.000024 + 3 * 2 * 0.0000025) * SECONDS_PER_MONTH,
+      (billed * 2 * 0.000024 + billed * 2 * 0.0000025) * SECONDS_PER_MONTH,
       2,
     );
+  });
+
+  it('bills a shared instance for the time any request runs, not for each', () => {
+    const size = sizesFor('lambda', GCP).find((s) => s.name === '1 vCPU, 512 MiB')!;
+    const unit = (0.000024 + 0.5 * 0.0000025) * SECONDS_PER_MONTH;
+    const at = (busy: number) =>
+      costDesign(
+        [node('lambda')],
+        GCP,
+        () => size,
+        { n: 0 },
+        { busy: { n: busy } },
+      ).meters.find((m) => m.charge.startsWith('CPU and memory'))!.perMonth;
+    // Barely loaded: requests rarely overlap, so it is close to their own time.
+    expect(at(0.05) / (0.05 * unit)).toBeGreaterThan(0.97);
+    // 200 at once needs 3 instances, which are busy nearly all the time: 3, not 200.
+    expect(at(200) / unit).toBeCloseTo(3, 1);
+  });
+
+  it('bills a Lambda for each invocation, which has an instance to itself', () => {
+    const size = sizesFor('lambda', AWS).find((s) => s.name === '1024 MB')!;
+    const cost = costDesign(
+      [node('lambda')],
+      AWS,
+      () => size,
+      { n: 0 },
+      { busy: { n: 200 } },
+    );
+    expect(cost.meters.find((m) => m.charge === 'Duration')!.perMonth).toBeCloseTo(
+      200 * 0.0000166667 * SECONDS_PER_MONTH,
+      1,
+    );
+  });
+
+  it('shares Azure Functions instances the same way, 100 requests to an instance', () => {
+    const size = sizesFor('lambda', AZURE).find((s) => s.name === '1024 MB')!;
+    const cost = costDesign(
+      [node('lambda')],
+      AZURE,
+      () => size,
+      { n: 0 },
+      { busy: { n: 250 } },
+    );
+    // 3 instances, busy nearly all the time, at 1 GiB each.
+    expect(
+      cost.meters.find((m) => m.charge === 'Execution time')!.perMonth /
+        (0.000016 * SECONDS_PER_MONTH),
+    ).toBeCloseTo(3, 1);
   });
 
   it("is derived from completions and service time, or a function's own readout", () => {

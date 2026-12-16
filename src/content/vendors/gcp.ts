@@ -94,7 +94,8 @@ const CLOUD_RUN_CHARGES = [
     label: 'CPU and memory while a request runs',
     perVcpuSecond: 0.000024,
     perGbSecond: 0.0000025,
-    note: 'Request-based billing, the first tier. Each request is counted for its own running time; Cloud Run bills an instance once while it serves several at the same moment, so this is the most it can be. Rounded up to 100 ms and the free tier are not applied.',
+    sharedBy: 80,
+    note: 'Request-based billing, the first tier: an instance is billed while it is processing a request, and takes up to 80 at once, the default. Steady arrivals are assumed. Rounding up to 100 ms and the free tier are not applied.',
     ...at(CLOUD_RUN_PRICING),
   },
   {
@@ -133,7 +134,7 @@ export const GCP: Vendor = {
           of: 'served',
           label: 'Data processed',
           perGb: 0.008,
-          note: 'Outbound data at $0.008 per GiB; inbound data is billed at the same rate and is not counted.',
+          note: 'Iowa (us-central1), regional load balancers. Outbound data at $0.008 per GiB; inbound data is billed at the same rate and is not counted. A global forwarding rule has no data processing charge.',
           ...at(NETWORK_PRICING),
         },
       ],

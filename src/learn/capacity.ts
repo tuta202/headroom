@@ -62,6 +62,14 @@ export interface Limit {
    * and naming the part needs the drawing layer, which a worker does not have.
    */
   failedAt: { rps: number; snapshot: SimSnapshot } | null;
+  /**
+   * What each part was doing at the highest load that met the objective:
+   * requests finished and running time, a second, by node id. What the
+   * charges that follow the load are worked out from, so a cost at the limit
+   * can be told from the cost at the load offered now. Absent when no load met
+   * it, and in a report made before it was kept.
+   */
+  usage?: { rates: Record<string, number>; busy: Record<string, number> };
 }
 
 export interface SearchOptions {
@@ -165,10 +173,17 @@ export function* findLimit(
 
   const probes: Probe[] = [];
   let lowestFail: { rps: number; snapshot: SimSnapshot } | null = null;
+  // An object, not a `let`: it is written inside the closure below.
+  const best: { rps: number; usage?: Limit['usage'] } = { rps: -1 };
 
   const attempt = function* (rps: number): Generator<void, boolean, void> {
     const played = yield* playAt(design, rps, slo, seed, warmupMs, windowMs);
     probes.push(played.probe);
+    if (played.probe.passed && rps >= best.rps) {
+      // Copied now: the snapshot is one object the engine mutates in place.
+      best.rps = rps;
+      best.usage = usageOf(design.nodes, played.snapshot.nodes);
+    }
     if (!played.probe.passed && (lowestFail === null || rps < lowestFail.rps)) {
       lowestFail = { rps, snapshot: structuredClone(played.snapshot) };
     }
@@ -185,7 +200,13 @@ export function* findLimit(
     for (;;) {
       if (next >= ceiling) {
         if (yield* attempt(ceiling)) {
-          return { status: 'beyond', rps: ceiling, probes, failedAt: null };
+          return {
+            status: 'beyond',
+            rps: ceiling,
+            probes,
+            failedAt: null,
+            usage: best.usage,
+          };
         }
         hi = ceiling;
         break;
@@ -224,7 +245,13 @@ export function* findLimit(
     else hi = mid;
   }
 
-  return { status: 'found', rps: round3(lo), probes, failedAt: lowestFail };
+  return {
+    status: 'found',
+    rps: round3(lo),
+    probes,
+    failedAt: lowestFail,
+    usage: best.usage,
+  };
 }
 
 /* ---------------- losing a zone ---------------- */

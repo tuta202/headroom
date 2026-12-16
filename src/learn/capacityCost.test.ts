@@ -103,3 +103,43 @@ describe('the cost of surviving a zone', () => {
     expect(sa.perThousandRpsSurviving).not.toBeNull();
   });
 });
+
+describe('the cost of the capacity, at the limit', () => {
+  const run = <R>(g: Generator<unknown, R, void>): R => {
+    for (;;) {
+      const s = g.next();
+      if (s.done) return s.value;
+    }
+  };
+
+  it('keeps what each part was doing at the load it can take', () => {
+    const t = topo('multi-az');
+    const r = run(capacityReport(t));
+    const usage = r.healthy.usage!;
+    expect(usage).toBeDefined();
+    // The balancer is finishing about as much as the limit says it takes.
+    expect(usage.rates['alb']).toBeGreaterThan(r.healthy.rps * 0.9);
+    expect(usage.rates['alb']).toBeGreaterThan(r.servedAtOffered['alb']!);
+  });
+
+  it('prices a thousand requests a second at the limit, not at the load offered', () => {
+    const t = topo('multi-az');
+    const r = run(capacityReport(t));
+    const offered = priceDesign(t.nodes, AWS, () => null, r.servedAtOffered);
+    const limit = priceDesign(t.nodes, AWS, () => null, r.healthy.usage!.rates, {
+      busy: r.healthy.usage!.busy,
+    });
+    // Running at the limit costs more than at the offered load, because the
+    // balancer's capacity units follow the load.
+    expect(limit.cost.perMonth).toBeGreaterThan(offered.cost.perMonth);
+    const at = summarise('at', r, offered, { healthy: limit });
+    const without = summarise('without', r, offered);
+    expect(at.perThousandRps!).toBeCloseTo(
+      limit.cost.perMonth / (r.healthy.rps / 1000),
+      6,
+    );
+    expect(at.perThousandRps!).toBeGreaterThan(without.perThousandRps!);
+    // The headline month is still the offered load.
+    expect(at.perMonth).toBe(offered.cost.perMonth);
+  });
+});

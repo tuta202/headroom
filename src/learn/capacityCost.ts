@@ -115,13 +115,20 @@ export function summarise(
   name: string,
   report: CapacityReport,
   priced: PricedDesign,
+  /**
+   * The design priced at the load it can take, and with its weakest zone down.
+   * Charges that follow the load differ there from the load offered now, and
+   * a price for capacity is the price of running at it. Where a report did not
+   * keep what each part was doing, the price at the offered load stands in.
+   */
+  atLimit: { healthy?: PricedDesign; zone?: PricedDesign } = {},
 ): Summary {
   const weakest = weakestZone(report);
   const limit = report.healthy.rps;
   const zoneLimit = weakest ? weakest.limit.rps : null;
-  const per = (rps: number | null): number | null =>
-    rps !== null && rps > 0 && priced.cost.perMonth > 0
-      ? priced.cost.perMonth / (rps / 1000)
+  const per = (rps: number | null, at: PricedDesign): number | null =>
+    rps !== null && rps > 0 && at.cost.perMonth > 0
+      ? at.cost.perMonth / (rps / 1000)
       : null;
   return {
     name,
@@ -130,8 +137,8 @@ export function summarise(
     limitRps: limit,
     zoneLimitRps: zoneLimit,
     zoneLabel: weakest ? weakest.label : null,
-    perThousandRps: per(limit),
-    perThousandRpsSurviving: per(zoneLimit),
+    perThousandRps: per(limit, atLimit.healthy ?? priced),
+    perThousandRpsSurviving: per(zoneLimit, atLimit.zone ?? priced),
   };
 }
 

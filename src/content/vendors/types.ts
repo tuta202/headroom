@@ -74,7 +74,8 @@ export interface VendorSize {
  *   capacity  units billed by the hour for the load carried, the larger of
  *             several dimensions (a load balancer's capacity unit)
  *   busy      time spent working, as GB-seconds and/or vCPU-seconds: a
- *             function or a container that is billed only while it runs
+ *             function or a container that is billed only while it runs, once
+ *             for an instance however many requests it holds
  *   perMillion units of work, a price a million: requests, and units a request
  *             is more than one of (a read unit covers 4 KB)
  *   perGb     data: moved out (served) or kept (stored)
@@ -108,7 +109,18 @@ export type Charge = {
       /** ...or this many gigabytes an hour; the bill is for the larger count. */
       gbPerHourPerUnit: number;
     }
-  | { meter: 'busy'; perGbSecond?: number; perVcpuSecond?: number }
+  | {
+      meter: 'busy';
+      perGbSecond?: number;
+      perVcpuSecond?: number;
+      /**
+       * An instance serves up to this many requests at once and is billed for
+       * the time any of them is running, not for each one. Absent where each
+       * request has an instance to itself (a Lambda), and billed for its own
+       * time.
+       */
+      sharedBy?: number;
+    }
   | {
       meter: 'perMillion';
       perMillion: number;

@@ -556,7 +556,8 @@ export const AZURE: Vendor = {
           meter: 'busy',
           label: 'Execution time',
           perGbSecond: 0.000016,
-          note: 'Consumption plan. Billed on the memory a function uses, rounded up to the next 128 MB, for the time it runs; the memory you choose here stands in for what it uses. The first 400,000 GB-seconds a month are free and not applied.',
+          sharedBy: 100,
+          note: 'Consumption plan. Billed on the memory of the process, rounded up to the next 128 MB, for the time it runs, with concurrent executions in one instance counted together; an instance takes up to 100 HTTP requests at once, the default. The memory you choose here stands in for what it uses. The first 400,000 GB-seconds a month are free and not applied.',
           ...at(SRC_FUNCTIONS),
         },
         {
