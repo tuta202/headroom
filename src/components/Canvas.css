@@ -1219,6 +1219,26 @@
   }
 }
 
+/* The cost of the design. A fact about the whole design like the totals, so
+   it stays at every width a ledger is shown at, and the category breakdown
+   gives way to it earlier: with both, the widest example runs into the zoom
+   cluster well above the 1240px where the breakdown drops on its own. */
+.cv-ledger-money {
+  color: var(--text);
+}
+
+@media (max-width: 1520px) {
+  .cv-ledger:has(.cv-ledger-cost) .cv-ledger-groups {
+    display: none;
+  }
+}
+
+@media (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
+  .cv-ledger-cost {
+    display: none;
+  }
+}
+
 /* The contextual hint line: top centre, in the slot the armed-link
    instruction also uses, so the two never stack. Quiet text straight on the
    canvas, no border, no surface, no motion — guidance, not chrome.
