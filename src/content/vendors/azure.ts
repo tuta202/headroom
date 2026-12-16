@@ -76,6 +76,43 @@ const FUNCTIONS_METRICS_DOC =
 /** The day the Cosmos DB billing basis was read; no rate is stored. */
 const BILLING_READ_ON = '2026-12-15';
 
+/**
+ * The bill lines beyond a VM or database size, read from the Azure Retail
+ * Prices API on the date below, East US, US dollars, the first tier, free
+ * grants not applied.
+ */
+const CHARGES_PRICED_ON = '2026-12-16';
+const retail = (filter: string) =>
+  `https://prices.azure.com/api/retail/prices?currencyCode=USD&$filter=${encodeURIComponent(filter)}`;
+const at = (filter: string) => ({
+  pricedOn: CHARGES_PRICED_ON,
+  source: retail(filter),
+});
+const SRC_FUNCTIONS =
+  "serviceName eq 'Functions' and armRegionName eq 'eastus' and priceType eq 'Consumption'";
+const SRC_LB = "serviceName eq 'Load Balancer' and armRegionName eq 'eastus'";
+const SRC_SERVICE_BUS = "serviceName eq 'Service Bus' and armRegionName eq 'eastus'";
+const SRC_EVENT_HUBS = "serviceName eq 'Event Hubs' and armRegionName eq 'eastus'";
+const SRC_BLOB =
+  "serviceName eq 'Storage' and armRegionName eq 'eastus' and skuName eq 'Hot LRS'";
+const SERVICE_BUS_CHARGES = [
+  {
+    meter: 'hour',
+    label: 'Standard base unit',
+    perHour: 0.013441,
+    note: 'The Standard tier, $10 a month.',
+    ...at(SRC_SERVICE_BUS),
+  },
+  {
+    meter: 'perMillion',
+    label: 'Messaging operations',
+    perMillion: 0.8,
+    unit: 'operations',
+    note: 'The rate from 13 million to 100 million a month; the first 13 million are included and not applied. A message takes several operations (send, receive, complete), so counting one is a floor.',
+    ...at(SRC_SERVICE_BUS),
+  },
+] as const;
+
 export const AZURE: Vendor = {
   id: 'azure',
   label: 'Microsoft Azure',
@@ -90,6 +127,22 @@ export const AZURE: Vendor = {
     lb: {
       product: 'Azure Load Balancer',
       short: 'Load Balancer',
+      charges: [
+        {
+          meter: 'hour',
+          label: 'Standard load balancer hours',
+          perHour: 0.025,
+          note: 'Includes the first five rules. Each further rule is $0.01 an hour and is not counted.',
+          ...at(SRC_LB),
+        },
+        {
+          meter: 'perGb',
+          of: 'served',
+          label: 'Data processed',
+          perGb: 0.005,
+          ...at(SRC_LB),
+        },
+      ],
       alsoSold: [
         {
           product: 'Azure Application Gateway',
@@ -367,6 +420,7 @@ export const AZURE: Vendor = {
     queue: {
       product: 'Azure Service Bus queues',
       short: 'Service Bus queues',
+      charges: SERVICE_BUS_CHARGES,
       note: 'Azure has two queue products. Storage queues are simpler and hold more data; Service Bus queues add what a job queue actually needs, including dead-lettering. Microsoft points work-queue designs at Service Bus.',
     },
 
@@ -384,6 +438,34 @@ export const AZURE: Vendor = {
     objectstore: {
       product: 'Azure Blob Storage (Hot tier)',
       short: 'Blob Storage',
+      charges: [
+        {
+          meter: 'perGb',
+          of: 'stored',
+          label: 'Storage',
+          perGb: 0.0208,
+          note: 'Hot tier, locally redundant, the first 50 TB.',
+          ...at(SRC_BLOB),
+        },
+        {
+          meter: 'perMillion',
+          share: 'reads',
+          label: 'Read operations',
+          perMillion: 0.4,
+          unit: 'reads',
+          note: '$0.004 per 10,000.',
+          ...at(SRC_BLOB),
+        },
+        {
+          meter: 'perMillion',
+          share: 'writes',
+          label: 'Write operations',
+          perMillion: 5,
+          unit: 'writes',
+          note: '$0.05 per 10,000.',
+          ...at(SRC_BLOB),
+        },
+      ],
       note: 'Blob Storage is one product with several access tiers. Hot is the tier for data read often, which is what object storage usually means. Cool, Cold and Archive are the same blobs priced for data read rarely.',
     },
 
@@ -420,12 +502,30 @@ export const AZURE: Vendor = {
     streambroker: {
       product: 'Azure Event Hubs',
       short: 'Event Hubs',
+      charges: [
+        {
+          meter: 'unitHour',
+          label: 'Throughput units',
+          perHour: 0.03,
+          units: { perRps: 1000 },
+          note: 'Standard tier. A unit takes 1 MB a second or 1,000 events a second in; units are counted here from the events alone.',
+          ...at(SRC_EVENT_HUBS),
+        },
+        {
+          meter: 'perMillion',
+          label: 'Ingress events',
+          perMillion: 0.028,
+          unit: 'events',
+          ...at(SRC_EVENT_HUBS),
+        },
+      ],
       note: 'The partitioned append-only log, the same shape as Kafka. Event Hubs speaks the Kafka protocol, so Kafka clients connect unchanged.',
     },
 
     pubsub: {
       product: 'Azure Service Bus topics',
       short: 'Service Bus topics',
+      charges: SERVICE_BUS_CHARGES,
       note: 'Fan-out to independent subscribers. Event Grid also fans out but is built for reacting to Azure resource events; topics are the general publish and subscribe primitive for your own messages.',
     },
 
@@ -443,6 +543,31 @@ export const AZURE: Vendor = {
     lambda: {
       product: 'Azure Functions',
       short: 'Functions',
+      defaultSize: '128 MB',
+      sizes: [128, 256, 512, 1024, 1536].map((mb) => ({
+        name: `${mb} MB`,
+        memory: mb / 1024,
+        memoryUnit: 'GiB' as const,
+        source:
+          'https://learn.microsoft.com/en-us/azure/azure-functions/functions-scale',
+      })),
+      charges: [
+        {
+          meter: 'busy',
+          label: 'Execution time',
+          perGbSecond: 0.000016,
+          note: 'Consumption plan. Billed on the memory a function uses, rounded up to the next 128 MB, for the time it runs; the memory you choose here stands in for what it uses. The first 400,000 GB-seconds a month are free and not applied.',
+          ...at(SRC_FUNCTIONS),
+        },
+        {
+          meter: 'perMillion',
+          label: 'Executions',
+          perMillion: 0.2,
+          unit: 'executions',
+          note: 'The first million a month are free and not applied.',
+          ...at(SRC_FUNCTIONS),
+        },
+      ],
       metrics: {
         source: FUNCTIONS_METRICS_DOC,
         namespace: 'Microsoft.Web/sites',

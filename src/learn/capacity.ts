@@ -1,4 +1,5 @@
 import { nodesInSection, sectionsOf } from '../components/zones';
+import { usageOf } from '../content/vendors/cost';
 import { Engine } from '../sim/engine';
 import { measureWindow, playTo, withLoad } from '../sim/judge';
 import type { Goal } from '../sim/challenge';
@@ -284,6 +285,12 @@ export interface CapacityReport {
    * offered now. What a per-request price is multiplied by.
    */
   servedAtOffered: Record<string, number>;
+  /**
+   * Seconds of running time a second each component spent, at the same load.
+   * What a function billed by time is multiplied by. Absent in a report made
+   * before it was kept.
+   */
+  busyAtOffered?: Record<string, number>;
 }
 
 /** The zones of a design: the sections with something that can fail inside. */
@@ -330,6 +337,7 @@ export function* capacityReport(
   );
 
   const servedAtOffered: Record<string, number> = {};
+  let busyAtOffered: Record<string, number> = {};
   {
     const offered = offeredLoad(design);
     const run = playAt(
@@ -344,6 +352,7 @@ export function* capacityReport(
     for (const [id, st] of Object.entries(played.snapshot.nodes)) {
       servedAtOffered[id] = Math.max(0, st.throughput ?? 0);
     }
+    busyAtOffered = usageOf(design.nodes, played.snapshot.nodes).busy;
   }
 
   const cases: ZoneCase[] = [];
@@ -369,6 +378,7 @@ export function* capacityReport(
     healthy,
     zones: cases,
     servedAtOffered,
+    busyAtOffered,
   };
 }
 

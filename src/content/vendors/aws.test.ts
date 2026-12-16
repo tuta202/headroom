@@ -158,15 +158,7 @@ describe('per-request prices', () => {
 
   it('are given for the products whose price lists were read', () => {
     expect(billed.map(([k]) => k).sort()).toEqual(
-      [
-        'apigateway',
-        'lambda',
-        'pubsub',
-        'queue',
-        'retryqueue',
-        'shard',
-        'websocket',
-      ].sort(),
+      ['apigateway', 'lambda', 'pubsub', 'queue', 'retryqueue', 'websocket'].sort(),
     );
   });
 
@@ -178,8 +170,6 @@ describe('per-request prices', () => {
     expect(rate('queue')).toBe(0.4);
     expect(rate('retryqueue')).toBe(0.4);
     expect(rate('pubsub')).toBe(0.5);
-    // DynamoDB is billed per request unit, which is not modelled.
-    expect(rate('shard')).toBeNull();
   });
 
   it('each name a price list on the AWS pricing site and a date', () => {
@@ -197,6 +187,57 @@ describe('per-request prices', () => {
   it('say what a figure leaves out', () => {
     expect(AWS.kinds.lambda?.requests?.note).toContain('Duration');
     expect(AWS.kinds.queue?.requests?.note).toContain('floor');
-    expect(AWS.kinds.shard?.requests?.note).toContain('no figure');
+  });
+});
+
+describe('the rest of the bill', () => {
+  const withCharges = Object.entries(AWS.kinds).filter(([, m]) => m.charges?.length);
+
+  it('is given for the products whose price lists were read', () => {
+    expect(withCharges.map(([k]) => k).sort()).toEqual(
+      [
+        'cdn',
+        'lambda',
+        'lb',
+        'objectstore',
+        'ratelimiter',
+        'region',
+        'shard',
+        'streambroker',
+      ].sort(),
+    );
+  });
+
+  it('each line names a price list, a date and, where it leaves something out, says so', () => {
+    for (const [kind, m] of withCharges) {
+      for (const c of m.charges ?? []) {
+        expect(c.source, `${kind} ${c.label}`).toMatch(
+          /^https:\/\/pricing\.us-east-1\.amazonaws\.com\/offers\/v1\.0\/aws\/[A-Za-z0-9]+\/current\/(us-east-1\/)?index\.json$/,
+        );
+        expect(c.pricedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect((c.note ?? '').includes('\u2014')).toBe(false);
+      }
+    }
+  });
+
+  it('carry the rates AWS published', () => {
+    const line = (k: keyof typeof AWS.kinds, label: string) =>
+      AWS.kinds[k]?.charges?.find((c) => c.label === label);
+    expect(line('lambda', 'Duration')).toMatchObject({ perGbSecond: 0.0000166667 });
+    expect(line('lb', 'Load balancer hours')).toMatchObject({ perHour: 0.0225 });
+    expect(line('lb', 'Capacity units')).toMatchObject({ perUnitHour: 0.008 });
+    expect(line('objectstore', 'Storage')).toMatchObject({ perGb: 0.023 });
+    expect(line('objectstore', 'GET requests')).toMatchObject({ perMillion: 0.4 });
+    expect(line('objectstore', 'PUT requests')).toMatchObject({ perMillion: 5 });
+    expect(line('cdn', 'Data transfer out')).toMatchObject({ perGb: 0.085 });
+    expect(line('streambroker', 'Shard hours')).toMatchObject({ perHour: 0.015 });
+    expect(line('shard', 'Read request units')).toMatchObject({ perMillion: 0.125 });
+    expect(line('shard', 'Write request units')).toMatchObject({ perMillion: 0.625 });
+    expect(line('ratelimiter', 'Web ACL')).toMatchObject({ perMonth: 5 });
+  });
+
+  it('offers function memory sizes and a default among them', () => {
+    const lambda = AWS.kinds.lambda!;
+    expect(lambda.sizes?.map((s) => s.name)).toContain(lambda.defaultSize);
   });
 });

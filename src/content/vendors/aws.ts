@@ -180,9 +180,35 @@ const priceList = (offer: string) =>
   `https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/${offer}/current/us-east-1/index.json`;
 const PRICE_LAMBDA = priceList('AWSLambda');
 const PRICE_API_GATEWAY = priceList('AmazonApiGateway');
-const PRICE_DYNAMODB = priceList('AmazonDynamoDB');
 const PRICE_SNS = priceList('AmazonSNS');
 const PRICE_SQS = priceList('AWSQueueService');
+
+/**
+ * The bill lines beyond a size or a flat per-request rate, from the same Price
+ * List API, US East (N. Virginia), first tier, free tiers not applied. Each
+ * carries the date its own file was published, because the files are not
+ * published together.
+ */
+const CHARGES_SRC = {
+  lambda: ['2026-12-10', priceList('AWSLambda')],
+  elb: ['2026-12-10', priceList('AWSELB')],
+  s3: ['2026-12-14', priceList('AmazonS3')],
+  cloudfront: [
+    '2026-10-19',
+    'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonCloudFront/current/index.json',
+  ],
+  kinesis: ['2026-12-10', priceList('AmazonKinesis')],
+  dynamodb: ['2026-12-10', priceList('AmazonDynamoDB')],
+  waf: ['2026-12-03', priceList('awswaf')],
+  route53: [
+    '2026-12-10',
+    'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/current/index.json',
+  ],
+} as const;
+const at = (k: keyof typeof CHARGES_SRC) => ({
+  pricedOn: CHARGES_SRC[k][0],
+  source: CHARGES_SRC[k][1],
+});
 
 export const AWS: Vendor = {
   id: 'aws',
@@ -197,6 +223,23 @@ export const AWS: Vendor = {
     lb: {
       product: 'Elastic Load Balancing (Application Load Balancer)',
       short: 'Application Load Balancer',
+      charges: [
+        {
+          meter: 'hour',
+          label: 'Load balancer hours',
+          perHour: 0.0225,
+          ...at('elb'),
+        },
+        {
+          meter: 'capacity',
+          label: 'Capacity units',
+          perUnitHour: 0.008,
+          rpsPerUnit: 25,
+          gbPerHourPerUnit: 1,
+          note: 'A unit is 25 new connections a second or 1 GB an hour, whichever is higher. Every request is counted as a new connection, which is the most it can be; connections that are reused cost less. Rule evaluations and active connections are not counted.',
+          ...at('elb'),
+        },
+      ],
       alsoSold: [
         {
           product: 'Network Load Balancer',
@@ -565,11 +608,55 @@ export const AWS: Vendor = {
     cdn: {
       product: 'Amazon CloudFront',
       short: 'CloudFront',
+      charges: [
+        {
+          meter: 'perGb',
+          of: 'served',
+          label: 'Data transfer out',
+          perGb: 0.085,
+          note: 'To the internet from the United States, the first 10 TB a month. Other regions cost more or less, and traffic to the origin is billed separately.',
+          ...at('cloudfront'),
+        },
+        {
+          meter: 'perMillion',
+          label: 'HTTPS requests',
+          perMillion: 1,
+          unit: 'requests',
+          note: 'The United States rate for HTTPS, $0.0100 per 10,000.',
+          ...at('cloudfront'),
+        },
+      ],
     },
 
     objectstore: {
       product: 'Amazon S3',
       short: 'S3',
+      charges: [
+        {
+          meter: 'perGb',
+          of: 'stored',
+          label: 'Storage',
+          perGb: 0.023,
+          note: 'S3 Standard, first 50 TB. Free tier not applied.',
+          ...at('s3'),
+        },
+        {
+          meter: 'perMillion',
+          share: 'reads',
+          label: 'GET requests',
+          perMillion: 0.4,
+          unit: 'GETs',
+          ...at('s3'),
+        },
+        {
+          meter: 'perMillion',
+          share: 'writes',
+          label: 'PUT requests',
+          perMillion: 5,
+          unit: 'PUTs',
+          ...at('s3'),
+        },
+      ],
       alsoSold: [
         {
           product: 'Amazon EBS, EFS and FSx',
@@ -609,6 +696,25 @@ export const AWS: Vendor = {
     streambroker: {
       product: 'Amazon Kinesis Data Streams',
       short: 'Kinesis Data Streams',
+      charges: [
+        {
+          meter: 'unitHour',
+          label: 'Shard hours',
+          perHour: 0.015,
+          units: 'partitions',
+          note: 'Provisioned mode, one shard for each partition set.',
+          ...at('kinesis'),
+        },
+        {
+          meter: 'perMillion',
+          label: 'PUT payload units',
+          perMillion: 0.014,
+          unit: 'payload units',
+          unitKb: 25,
+          note: 'One unit for every 25 KB of a record, rounded up.',
+          ...at('kinesis'),
+        },
+      ],
       alsoSold: [
         {
           product: 'Amazon MSK',
@@ -678,10 +784,29 @@ export const AWS: Vendor = {
     lambda: {
       product: 'AWS Lambda',
       short: 'Lambda',
+      defaultSize: '128 MB',
+      sizes: [
+        ...[128, 256, 512, 1024, 2048, 4096, 10240].map((mb) => ({
+          name: `${mb} MB`,
+          memory: mb / 1024,
+          memoryUnit: 'GiB' as const,
+          source:
+            'https://docs.aws.amazon.com/lambda/latest/dg/configuration-memory.html',
+        })),
+      ],
+      charges: [
+        {
+          meter: 'busy',
+          label: 'Duration',
+          perGbSecond: 0.0000166667,
+          note: 'Billed on the memory set and the time an invocation runs, waiting on what it calls included, at the first tier. Free tier not applied.',
+          ...at('lambda'),
+        },
+      ],
       requests: {
         perMillion: 0.2,
         unit: 'requests',
-        note: 'Requests only, at $0.20 per million. Duration is billed on top, by the memory given to the function and the seconds it runs (0.0000166667 dollars per GB-second at the first tier), and the simulator has no memory size, so it is not counted. Counts completed requests.',
+        note: 'Requests only, at $0.20 per million. Duration is billed on top, by the memory given to the function and the seconds it runs, and is its own line below. Counts completed requests.',
         pricedOn: REQUESTS_PRICED_ON,
         source: PRICE_LAMBDA,
       },
@@ -727,6 +852,29 @@ export const AWS: Vendor = {
     ratelimiter: {
       product: 'AWS WAF (rate-based rules)',
       short: 'WAF rate-based rule',
+      charges: [
+        {
+          meter: 'month',
+          label: 'Web ACL',
+          perMonth: 5,
+          ...at('waf'),
+        },
+        {
+          meter: 'month',
+          label: 'Rule',
+          perMonth: 1,
+          note: 'One rule, the rate-based one. Each further rule or rule group is billed on top.',
+          ...at('waf'),
+        },
+        {
+          meter: 'perMillion',
+          label: 'Requests inspected',
+          perMillion: 0.6,
+          unit: 'requests',
+          note: 'Up to 1,500 WCU and 16 KB of body; larger ones cost more.',
+          ...at('waf'),
+        },
+      ],
       note: 'Two different products limit rate. WAF drops abusive traffic at the edge, which is what a rate limiter in a diagram usually means; API Gateway usage plans throttle a known caller to a quota.',
     },
 
@@ -757,13 +905,36 @@ export const AWS: Vendor = {
     shard: {
       product: 'Amazon DynamoDB',
       short: 'DynamoDB',
-      requests: {
-        perMillion: null,
-        unit: 'request units',
-        note: 'On-demand DynamoDB bills read request units at $0.125 per million and write request units at $0.625 per million, by item size. The simulator has no read and write split and no item size, so no figure is added.',
-        pricedOn: REQUESTS_PRICED_ON,
-        source: PRICE_DYNAMODB,
-      },
+      charges: [
+        {
+          meter: 'perMillion',
+          share: 'reads',
+          label: 'Read request units',
+          perMillion: 0.125,
+          unit: 'read units',
+          unitKb: 4,
+          note: 'On-demand, strongly consistent: one unit for every 4 KB read, rounded up. An eventually consistent read costs half.',
+          ...at('dynamodb'),
+        },
+        {
+          meter: 'perMillion',
+          share: 'writes',
+          label: 'Write request units',
+          perMillion: 0.625,
+          unit: 'write units',
+          unitKb: 1,
+          note: 'On-demand: one unit for every 1 KB written, rounded up.',
+          ...at('dynamodb'),
+        },
+        {
+          meter: 'perGb',
+          of: 'stored',
+          label: 'Storage',
+          perGb: 0.25,
+          note: 'Standard table class, after the first 25 GB, which is not applied.',
+          ...at('dynamodb'),
+        },
+      ],
       metrics: {
         source:
           'https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html',
@@ -817,6 +988,16 @@ export const AWS: Vendor = {
     region: {
       product: 'Amazon Route 53 (failover routing)',
       short: 'Route 53 failover',
+      charges: [
+        {
+          meter: 'perMillion',
+          label: 'DNS queries',
+          perMillion: 0.4,
+          unit: 'queries',
+          note: 'Standard queries, the first billion a month. The hosted zone ($0.50 a month) and health checks are not counted.',
+          ...at('route53'),
+        },
+      ],
       note: 'Health-checked DNS failover between endpoints, so a cutover takes the time to detect the failure plus DNS caching, never zero. It also stands in for RDS Multi-AZ: the standby takes over by itself, after a gap in which nothing is served. AWS documents that gap as typically under 35 seconds for a Multi-AZ DB cluster and about one to two minutes for a Multi-AZ DB instance, and gives Aurora failover as typically within 30 seconds. Route 53 has other routing policies besides failover; only failover is modelled.',
     },
 

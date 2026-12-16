@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import type { SimNode, SimSnapshot } from '../sim/types';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
-import { SECONDS_PER_MONTH, formatMoney } from '../content/vendors/cost';
+import { SECONDS_PER_MONTH, formatMoney, usageOf } from '../content/vendors/cost';
+import { useAssumptions } from '../content/vendors/assumptions';
 import { priceDesign } from '../learn/capacityCost';
 
 /* ==========================================================================
@@ -36,15 +37,11 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
   const vendor = useVendor();
   const sizes = useSizes();
 
-  const served: Record<string, number> = {};
-  for (const n of nodes) {
-    const t = snapshot?.nodes[n.id]?.throughput;
-    if (typeof t === 'number' && Number.isFinite(t))
-      served[n.id] = Math.round(t * 10) / 10;
-  }
+  const assume = useAssumptions();
+  const { rates: served, busy } = usageOf(nodes, snapshot?.nodes ?? {});
   // Rates change every snapshot; the parts of the figure that do not are the
   // sizes, so key on what the reader can change and the rounded rates.
-  const rateKey = Object.values(served).join(',');
+  const rateKey = `${Object.values(served).join(',')}|${Object.values(busy).join(',')}`;
 
   const priced = useMemo(
     () =>
@@ -54,11 +51,12 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             served,
+            { busy, assume },
           )
         : null,
-    // `served` is rebuilt every render; `rateKey` stands for it.
+    // `served` and `busy` are rebuilt every render; `rateKey` stands for them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nodes, vendor, sizes, rateKey],
+    [nodes, vendor, sizes, assume, rateKey],
   );
 
   // Spent so far: the rate now, over the simulated time since the last
@@ -103,9 +101,16 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
   const requestsPerMonth = goodput * SECONDS_PER_MONTH;
   const perMillion =
     goodput >= 1 ? priced.cost.perMonth / (requestsPerMonth / 1_000_000) : null;
-  const about = priced.estimated.length > 0 ? 'about ' : '';
+  const assumedAny = priced.cost.meters.some((m) => m.assumed);
+  const about = priced.estimated.length > 0 || assumedAny ? 'about ' : '';
   const estimated = new Set(priced.estimated.map((e) => e.label));
-  const parts: { key: string; label: string; detail: string; perMonth: number }[] = [
+  const parts: {
+    key: string;
+    label: string;
+    detail: string;
+    perMonth: number;
+    assumed?: boolean;
+  }[] = [
     ...priced.cost.nodes.map((n) => ({
       key: `n:${n.nodeId}`,
       label: n.label,
@@ -113,6 +118,13 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
         `${n.fleet > 1 ? `${n.fleet} x ` : ''}${n.sizeName}` +
         (estimated.has(n.label) ? ' (estimated)' : ''),
       perMonth: n.perMonth,
+    })),
+    ...priced.cost.meters.map((m, i) => ({
+      key: `m:${m.nodeId}:${i}`,
+      label: m.label,
+      detail: `${m.charge}, ${m.detail}`,
+      perMonth: m.perMonth,
+      assumed: m.assumed,
     })),
     ...priced.cost.requests.map((r) => ({
       key: `r:${r.nodeId}`,
@@ -155,7 +167,10 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
               <span className="cv-cost-row" key={p.key}>
                 <span className="cv-cost-name">{p.label}</span>
                 <span className="cv-cost-detail">{p.detail}</span>
-                <span className="cv-cost-amount">{formatMoney(p.perMonth)}</span>
+                <span className="cv-cost-amount">
+                  {p.assumed ? '~' : ''}
+                  {formatMoney(p.perMonth)}
+                </span>
               </span>
             ))}
             <span className="cv-cost-row cv-cost-total">
@@ -165,6 +180,13 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
                 {formatMoney(priced.cost.perMonth)}
               </span>
             </span>
+            {assumedAny && (
+              <span className="cv-cost-note">
+                ~ uses what you assumed: {assume.payloadKb} KB a request,{' '}
+                {assume.storedGb} GB held per store,{' '}
+                {Math.round(assume.readShare * 100)}% reads. Change them in Settings.
+              </span>
+            )}
             {left.length > 0 && (
               <span className="cv-cost-note">Not counted: {left.join(', ')}.</span>
             )}
@@ -172,8 +194,10 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
               {priced.estimated.length > 0
                 ? 'Parts marked estimated have no size chosen; pick one in the inspector to price what you mean. '
                 : 'Priced at the sizes you chose. '}
-              Compute only, on demand. The rates are at the load now; spent is the total
-              since the run started.
+              {priced.cost.meters.length > 0
+                ? 'On demand at list prices, with no free tiers or discounts. Data moved between parts, out to the internet and backups are not counted unless a line says so.'
+                : 'Compute only, on demand.'}{' '}
+              The rates are at the load now; spent is the total since the run started.
             </span>
           </span>,
           document.body,

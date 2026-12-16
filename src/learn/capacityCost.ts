@@ -1,6 +1,7 @@
 import { deriveFromSize } from '../content/vendors/derive';
 import { costDesign, type DesignCost } from '../content/vendors/cost';
-import { sizesFor } from '../content/vendors/lookup';
+import { defaultSizeFor, sizesFor } from '../content/vendors/lookup';
+import type { Assumptions } from '../content/vendors/assumptions';
 import type { Vendor, VendorSize } from '../content/vendors/types';
 import type { SimNode } from '../sim/types';
 import { headroom, weakestZone, type CapacityReport } from './capacity';
@@ -69,6 +70,10 @@ export function priceDesign(
   vendor: Vendor,
   chosen: (node: SimNode) => string | null,
   servedAtOffered: Readonly<Record<string, number>>,
+  usage: {
+    busy?: Readonly<Record<string, number>>;
+    assume?: Readonly<Assumptions>;
+  } = {},
 ): PricedDesign {
   const estimated: PricedDesign['estimated'] = [];
   const cost = costDesign(
@@ -77,12 +82,15 @@ export function priceDesign(
     (node) => {
       const name = chosen(node);
       if (name) return sizesFor(node.kind, vendor).find((s) => s.name === name) ?? null;
-      const guess = estimateSize(node, vendor);
+      // A function billed by running time starts at the vendor's own default
+      // size; anything else is sized by the slots it is set to.
+      const guess = defaultSizeFor(node.kind, vendor) ?? estimateSize(node, vendor);
       if (!guess) return null;
       estimated.push({ label: node.label, size: guess.name });
       return guess;
     },
     servedAtOffered,
+    usage,
   );
   return { cost, estimated };
 }

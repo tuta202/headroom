@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { presenceEnd, usePresence } from './presence';
 import { useCoarsePointer } from '../useCoarsePointer';
@@ -10,6 +10,13 @@ import {
 import type { Preferences, ThemeChoice } from '../content/preferences';
 import { resolveSystemTheme } from '../theme/applyTheme';
 import { VENDORS } from '../content/vendors';
+import {
+  ASSUMPTION_LIMITS,
+  DEFAULT_ASSUMPTIONS,
+  setAssumption,
+  useAssumptions,
+  type Assumptions,
+} from '../content/vendors/assumptions';
 import './Settings.css';
 import { CloseButton } from './CloseButton';
 import { trapTab } from './trapTab';
@@ -380,6 +387,8 @@ export function Settings({
             </div>
           </section>
 
+          {prefs.vendor !== 'generic' && <CostAssumptions />}
+
           <section className="st-group">
             <h3 className="st-group-title">Canvas</h3>
             {rows.map((row) => (
@@ -406,5 +415,96 @@ export function Settings({
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * What the cost is told that the simulation does not know. Only shown with a
+ * cloud chosen, since without one there is no price to apply them to.
+ */
+const ASSUMPTION_FIELDS: {
+  key: keyof Assumptions;
+  label: string;
+  unit: string;
+  hint: string;
+  percent?: boolean;
+}[] = [
+  {
+    key: 'payloadKb',
+    label: 'Size of a request',
+    unit: 'KB',
+    hint: 'What one request carries, on average. Sets the data a CDN or load balancer moves and the units a table or stream bills.',
+  },
+  {
+    key: 'storedGb',
+    label: 'Data in each store',
+    unit: 'GB',
+    hint: 'What each bucket or table holds. Storage is billed on this, whatever the load.',
+  },
+  {
+    key: 'readShare',
+    label: 'Share of reads',
+    unit: '%',
+    percent: true,
+    hint: 'Of the requests to a store, how many read and how many write. They are priced differently.',
+  },
+];
+
+function AssumptionField({ field }: { field: (typeof ASSUMPTION_FIELDS)[number] }) {
+  const stored = useAssumptions()[field.key];
+  const shown = field.percent ? Math.round(stored * 100) : stored;
+  const [draft, setDraft] = useState<string | null>(null);
+  const limits = ASSUMPTION_LIMITS[field.key];
+  const id = `st-cost-${field.key}`;
+  return (
+    <div className="st-row st-number-row">
+      <label className="st-row-label" htmlFor={id}>
+        {field.label}
+      </label>
+      <span className="st-number">
+        <input
+          id={id}
+          className="st-number-input"
+          type="number"
+          inputMode="decimal"
+          min={field.percent ? limits.min * 100 : limits.min}
+          max={field.percent ? limits.max * 100 : limits.max}
+          step="any"
+          value={draft ?? String(shown)}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const n = Number(e.target.value);
+            if (e.target.value.trim() !== '' && Number.isFinite(n)) {
+              setAssumption(field.key, field.percent ? n / 100 : n);
+            }
+          }}
+          onBlur={() => setDraft(null)}
+        />
+        <span className="st-number-unit">{field.unit}</span>
+      </span>
+      <span className="st-hint">{field.hint}</span>
+    </div>
+  );
+}
+
+function CostAssumptions() {
+  const a = useAssumptions();
+  const changed = (Object.keys(DEFAULT_ASSUMPTIONS) as (keyof Assumptions)[]).some(
+    (k) => a[k] !== DEFAULT_ASSUMPTIONS[k],
+  );
+  return (
+    <section className="st-group" aria-labelledby="st-cost-title">
+      <h3 className="st-group-title" id="st-cost-title">
+        Cost assumptions
+      </h3>
+      <p className="st-hint">
+        A bill counts things the simulator does not model. These fill the gap, and any
+        figure that uses one is marked as approximate.
+        {changed ? '' : ' These are the defaults.'}
+      </p>
+      {ASSUMPTION_FIELDS.map((f) => (
+        <AssumptionField key={f.key} field={f} />
+      ))}
+    </section>
   );
 }

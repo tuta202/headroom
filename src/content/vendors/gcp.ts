@@ -65,8 +65,46 @@ const MEMORYSTORE_METRICS_DOC =
   'https://docs.cloud.google.com/memorystore/docs/redis/supported-monitoring-metrics';
 const CLOUD_RUN_METRICS_DOC = 'https://docs.cloud.google.com/run/docs/monitoring';
 
-/** The day the Pub/Sub billing basis was read; no rate is stored. */
-const BILLING_READ_ON = '2026-12-15';
+/**
+ * The bill lines beyond a machine size, read from Google's pricing pages for
+ * each product on the date below, in US dollars, at the first tier, free
+ * tiers not applied. Cloud Run is priced here for requests that are being
+ * handled (CPU and memory billed only while a request runs).
+ */
+const CHARGES_PRICED_ON = '2026-12-16';
+const CLOUD_RUN_PRICING = 'https://cloud.google.com/run/pricing';
+const NETWORK_PRICING = 'https://cloud.google.com/vpc/network-pricing';
+const at = (source: string) => ({ pricedOn: CHARGES_PRICED_ON, source });
+const CLOUD_RUN_SIZES = [
+  [1, 0.5, '1 vCPU, 512 MiB'],
+  [1, 1, '1 vCPU, 1 GiB'],
+  [2, 2, '2 vCPU, 2 GiB'],
+  [2, 4, '2 vCPU, 4 GiB'],
+  [4, 8, '4 vCPU, 8 GiB'],
+].map(([vcpu, memory, name]) => ({
+  name: name as string,
+  vcpu: vcpu as number,
+  memory: memory as number,
+  memoryUnit: 'GiB' as const,
+  source: 'https://cloud.google.com/run/docs/configuring/services/memory-limits',
+}));
+const CLOUD_RUN_CHARGES = [
+  {
+    meter: 'busy',
+    label: 'CPU and memory while a request runs',
+    perVcpuSecond: 0.000024,
+    perGbSecond: 0.0000025,
+    note: 'Request-based billing, the first tier. Each request is counted for its own running time; Cloud Run bills an instance once while it serves several at the same moment, so this is the most it can be. Rounded up to 100 ms and the free tier are not applied.',
+    ...at(CLOUD_RUN_PRICING),
+  },
+  {
+    meter: 'perMillion',
+    label: 'Requests',
+    perMillion: 0.4,
+    unit: 'requests',
+    ...at(CLOUD_RUN_PRICING),
+  },
+] as const;
 
 export const GCP: Vendor = {
   id: 'gcp',
@@ -82,6 +120,23 @@ export const GCP: Vendor = {
 
     lb: {
       product: 'Cloud Load Balancing',
+      charges: [
+        {
+          meter: 'hour',
+          label: 'Forwarding rule hours',
+          perHour: 0.025,
+          note: 'The first five forwarding rules, for the external Application Load Balancer.',
+          ...at(NETWORK_PRICING),
+        },
+        {
+          meter: 'perGb',
+          of: 'served',
+          label: 'Data processed',
+          perGb: 0.008,
+          note: 'Outbound data at $0.008 per GiB; inbound data is billed at the same rate and is not counted.',
+          ...at(NETWORK_PRICING),
+        },
+      ],
       alsoSold: [
         {
           product: 'Network load balancers',
@@ -381,6 +436,16 @@ export const GCP: Vendor = {
 
     queue: {
       product: 'Cloud Tasks',
+      charges: [
+        {
+          meter: 'perMillion',
+          label: 'API operations',
+          perMillion: 0.4,
+          unit: 'operations',
+          note: 'Per million operations after the first million a month, which is not applied. A billable operation is an API call or a delivery attempt, so a task takes at least two (create and deliver) and counting one a request is a floor.',
+          ...at('https://cloud.google.com/tasks/pricing'),
+        },
+      ],
       note: 'Cloud Tasks rather than Pub/Sub, because a queue in this sense has a named worker at the other end. Google draws the same line: with Cloud Tasks "a publisher specifies an endpoint where each message is to be delivered", while a Pub/Sub publisher needs to know nothing about its subscribers.',
     },
 
@@ -447,18 +512,24 @@ export const GCP: Vendor = {
           },
         ],
       },
-      requests: {
-        perMillion: null,
-        unit: 'messages',
-        note: 'Pub/Sub bills by the volume of data delivered, not by request, and the simulator has no message size, so no figure is added.',
-        pricedOn: BILLING_READ_ON,
-        source: 'https://cloud.google.com/pubsub/pricing',
-      },
+      charges: [
+        {
+          meter: 'perGb',
+          of: 'served',
+          label: 'Throughput',
+          perGb: 40 / 1024,
+          note: "$40 per TiB of message data, from the simulator's request count and the size you assume. Publishing and each subscription delivery are billed separately, and a 1 KB minimum applies to each request; this counts the data once, so it is a floor.",
+          ...at('https://cloud.google.com/pubsub/pricing'),
+        },
+      ],
       note: 'Written without a "Cloud" prefix. Publishers "trigger subscriber execution just by publishing an event", which is the distinction from Cloud Tasks.',
     },
 
     websocket: {
       product: 'Cloud Run',
+      defaultSize: '1 vCPU, 512 MiB',
+      sizes: CLOUD_RUN_SIZES,
+      charges: CLOUD_RUN_CHARGES,
       metrics: {
         source: CLOUD_RUN_METRICS_DOC,
         namespace: 'run.googleapis.com',
@@ -489,20 +560,52 @@ export const GCP: Vendor = {
 
     apigateway: {
       product: 'API Gateway',
+      charges: [
+        {
+          meter: 'perMillion',
+          label: 'API calls',
+          perMillion: 3,
+          unit: 'calls',
+          note: 'Per million calls from 2 million to a billion a month; the first 2 million are free and not applied.',
+          ...at('https://cloud.google.com/api-gateway/pricing'),
+        },
+      ],
       note: 'The small, cheap one for putting an API in front of serverless backends. Apigee is the other product and is a full API management platform, which is a different scale of decision.',
     },
 
     lambda: {
       product: 'Cloud Run functions',
+      defaultSize: '1 vCPU, 512 MiB',
+      sizes: CLOUD_RUN_SIZES,
+      charges: CLOUD_RUN_CHARGES,
       note: 'Renamed from Cloud Functions. Google folded the functions product into Cloud Run, so the name a student sees today is this one.',
     },
 
     cron: {
       product: 'Cloud Scheduler',
+      charges: [
+        {
+          meter: 'month',
+          label: 'Job',
+          perMonth: 0.1,
+          note: 'One job, $0.10 for each 31 days. The first three jobs on an account are free and not applied.',
+          ...at('https://cloud.google.com/scheduler/pricing'),
+        },
+      ],
     },
 
     ratelimiter: {
       product: 'Google Cloud Armor',
+      charges: [
+        {
+          meter: 'perMillion',
+          label: 'Requests',
+          perMillion: 0.75,
+          unit: 'requests',
+          note: 'Requests evaluated by a globally scoped security policy. The monthly fee for the policy and for each rule is not counted.',
+          ...at('https://cloud.google.com/armor/pricing'),
+        },
+      ],
       note: 'Rate limiting is a policy on the load balancer edge rather than a component you place. Cloud Armor offers throttling to a configured threshold and rate-based bans.',
     },
 

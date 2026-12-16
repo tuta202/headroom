@@ -61,8 +61,9 @@ describe('pricing a design', () => {
   });
 
   it('names what it left out instead of guessing a price', () => {
-    const p = priceDesign(t.nodes, AWS, () => null, served);
-    expect(p.cost.unpriced).toContain('Load balancer');
+    const graph = { ...t.nodes[1]!, id: 'g', kind: 'graphdb' as const, label: 'Graph' };
+    const p = priceDesign([...t.nodes, graph], AWS, () => null, served);
+    expect(p.cost.unpriced).toContain('Graph');
   });
 });
 

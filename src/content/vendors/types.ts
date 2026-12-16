@@ -61,6 +61,67 @@ export interface VendorSize {
   source: string;
 }
 
+/**
+ * One line of a product's bill, beyond an hourly size and a flat per-request
+ * rate. A product can have several (a load balancer is an hourly fee plus a
+ * capacity unit; a bucket is storage plus two classes of request), and each
+ * names the meter it is read from, so the cost layer knows what to count.
+ *
+ * The meters, and what they are read from:
+ *   hour      a fixed hourly fee for the one component, whatever the load
+ *   month     a fixed monthly fee
+ *   unitHour  units rented by the hour: shards, throughput units
+ *   capacity  units billed by the hour for the load carried, the larger of
+ *             several dimensions (a load balancer's capacity unit)
+ *   busy      time spent working, as GB-seconds and/or vCPU-seconds: a
+ *             function or a container that is billed only while it runs
+ *   perMillion units of work, a price a million: requests, and units a request
+ *             is more than one of (a read unit covers 4 KB)
+ *   perGb     data: moved out (served) or kept (stored)
+ *
+ * Quantities the simulator has no model of (how big a response is, how much a
+ * store holds) are read from the reader's stated assumptions, and a line that
+ * used one is marked so the total can say it is approximate.
+ */
+export type Charge = {
+  /** What the line is called on a bill. */
+  label: string;
+  /** ISO date of the price list the rate came from. */
+  pricedOn: string;
+  source: string;
+  /** What the line leaves out, or what it assumes. */
+  note?: string;
+} & (
+  | { meter: 'hour'; perHour: number }
+  | { meter: 'month'; perMonth: number }
+  | {
+      meter: 'unitHour';
+      perHour: number;
+      /** Where the count comes from: the partitions set, or one per this many a second. */
+      units: 'partitions' | { perRps: number };
+    }
+  | {
+      meter: 'capacity';
+      perUnitHour: number;
+      /** A unit carries this many requests a second... */
+      rpsPerUnit: number;
+      /** ...or this many gigabytes an hour; the bill is for the larger count. */
+      gbPerHourPerUnit: number;
+    }
+  | { meter: 'busy'; perGbSecond?: number; perVcpuSecond?: number }
+  | {
+      meter: 'perMillion';
+      perMillion: number;
+      /** What one billed unit is, in the words of the price list. */
+      unit: string;
+      /** A request is this many units for every this many KB of payload. */
+      unitKb?: number;
+      /** Billed only on this share of requests. */
+      share?: 'reads' | 'writes';
+    }
+  | { meter: 'perGb'; perGb: number; of: 'served' | 'stored' }
+);
+
 /** What one component kind is called at this vendor, and how it can be sized. */
 export interface VendorMapping {
   /** The product name a student would see in the console. */
@@ -116,6 +177,14 @@ export interface VendorMapping {
   };
   /** Sizes worth offering. Absent where the vendor does not expose sizing. */
   sizes?: VendorSize[];
+  /**
+   * The size a product is priced at when none has been chosen, for one billed
+   * by time spent working, where the vendor itself starts you at a default.
+   * Named by `name` in `sizes`.
+   */
+  defaultSize?: string;
+  /** The rest of the bill: see Charge. Counted in the total. */
+  charges?: readonly Charge[];
   /**
    * Another kind whose `sizes` this one sells, for a product that is the same
    * hardware in a different role: an AWS worker is an EC2 instance, exactly

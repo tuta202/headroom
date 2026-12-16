@@ -1,3 +1,4 @@
+import { useAssumptions } from '../content/vendors/assumptions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { presenceEnd, usePresence } from './presence';
@@ -8,7 +9,7 @@ import type { CapacityFromWorker, CapacityToWorker } from '../capacity.worker';
 import { setPreference } from '../content/preferences';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
-import { COST_NOTE, formatMoney } from '../content/vendors/cost';
+import { COST_NOTE, COST_NOTE_WITH_METERS, formatMoney } from '../content/vendors/cost';
 import {
   DEFAULT_SLO,
   capacityReport,
@@ -316,6 +317,7 @@ function Result({
 }) {
   const vendor = useVendor();
   const sizes = useSizes();
+  const assume = useAssumptions();
   const priced = useMemo(
     () =>
       vendor
@@ -324,9 +326,10 @@ function Result({
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             report.servedAtOffered,
+            { busy: report.busyAtOffered, assume },
           )
         : null,
-    [design, vendor, sizes, report],
+    [design, vendor, sizes, report, assume],
   );
   const summary = useMemo(
     () => (priced ? summarise(new Date().toLocaleTimeString(), report, priced) : null),
@@ -529,9 +532,10 @@ function CostBlock({
       {estimated.length > 0 && (
         <p className="cp-note">
           Estimated, no size chosen:{' '}
-          {estimated.map((e) => `${e.label} as ${e.size}`).join(', ')}. Each is the
-          smallest size with at least as many slots as the part is set to, one slot to a
-          vCPU. Choose a size in the inspector to price what you mean.
+          {estimated.map((e) => `${e.label} as ${e.size}`).join(', ')}. A part billed by
+          running time starts at a small common size; any other is the smallest size
+          with at least as many slots as the part is set to, one slot to a vCPU. Choose
+          a size in the inspector to price what you mean.
         </p>
       )}
       {cost.unpriced.length > 0 && (
@@ -539,7 +543,16 @@ function CostBlock({
           Not counted, nothing to price it by: {cost.unpriced.join(', ')}.
         </p>
       )}
-      <p className="cp-note">{COST_NOTE}</p>
+      <p className="cp-note">
+        {cost.meters.length > 0 ? COST_NOTE_WITH_METERS : COST_NOTE}
+      </p>
+      {cost.meters.length > 0 && (
+        <p className="cp-note">
+          Charges that follow the load (requests, running time, data) are worked out at
+          the load offered now, not at the limit, so the figures per 1,000 rps include
+          them at that load.
+        </p>
+      )}
 
       <div className="cp-actions">
         <button type="button" className="btn btn-sm" onClick={() => onPin(summary)}>

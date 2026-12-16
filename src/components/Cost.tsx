@@ -2,9 +2,11 @@ import { memo, useMemo } from 'react';
 import type { SimNode } from '../sim/types';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
-import { sizesFor } from '../content/vendors/lookup';
+import { defaultSizeFor, sizesFor } from '../content/vendors/lookup';
+import { useAssumptions } from '../content/vendors/assumptions';
 import {
   COST_NOTE,
+  COST_NOTE_WITH_METERS,
   COST_NOTE_WITH_REQUESTS,
   REQUEST_COST_NOTE,
   costDesign,
@@ -32,7 +34,11 @@ export interface CostProps {
    * billed per request. Omitted, only the hourly ones are priced.
    */
   rates?: Readonly<Record<string, number>>;
+  /** Seconds of running time a second each node spends, for those billed by it. */
+  busy?: Readonly<Record<string, number>>;
 }
+
+const assumedMark = (assumed: boolean) => (assumed ? '~' : '');
 
 /** A rate as it is read on a bill line: "240 req/s", "0.4 req/s". */
 function formatRate(perSecond: number, unit: string): string {
@@ -40,9 +46,10 @@ function formatRate(perSecond: number, unit: string): string {
   return `${n.toLocaleString('en-US')} ${unit}/s`;
 }
 
-export const Cost = memo(function Cost({ nodes, rates }: CostProps) {
+export const Cost = memo(function Cost({ nodes, rates, busy }: CostProps) {
   const vendor = useVendor();
   const sizes = useSizes();
+  const assume = useAssumptions();
 
   const cost = useMemo(
     () =>
@@ -52,17 +59,20 @@ export const Cost = memo(function Cost({ nodes, rates }: CostProps) {
         (node) => {
           if (!vendor) return null;
           const name = sizes[sizeKey(vendor.id, node.id)];
-          if (!name) return null;
+          if (!name) return defaultSizeFor(node.kind, vendor);
           return sizesFor(node.kind, vendor).find((s) => s.name === name) ?? null;
         },
         rates,
+        { busy, assume },
       ),
-    [nodes, vendor, sizes, rates],
+    [nodes, vendor, sizes, rates, busy, assume],
   );
 
   if (!vendor) return null;
 
-  const priced = cost.nodes.length > 0 || cost.requests.length > 0;
+  const priced =
+    cost.nodes.length > 0 || cost.requests.length > 0 || cost.meters.length > 0;
+  const assumed = cost.meters.some((m) => m.assumed);
 
   return (
     <section className="ct" aria-label="Estimated cost">
@@ -114,6 +124,33 @@ export const Cost = memo(function Cost({ nodes, rates }: CostProps) {
             </ol>
           )}
 
+          {cost.meters.length > 0 && (
+            <ol className="ct-rows" aria-label="Other charges">
+              {cost.meters.map((m, i) => (
+                <li key={`${m.nodeId}:${i}`} className="ct-row" title={m.note}>
+                  <span className="ct-name" title={m.label}>
+                    {m.label}
+                  </span>
+                  <span className="ct-size" title={m.detail}>
+                    {m.charge}
+                  </span>
+                  <span className="num ct-money">
+                    {assumedMark(m.assumed)}
+                    {formatMoney(m.perMonth)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {assumed && (
+            <p className="ct-note">
+              Marked ~ uses what you assumed: {assume.payloadKb} KB a request,{' '}
+              {assume.storedGb} GB held per store, {Math.round(assume.readShare * 100)}%
+              reads. Change them in Settings.
+            </p>
+          )}
+
           {cost.notCounted.length > 0 && (
             <ul className="ct-unpriced ct-notcounted">
               {cost.notCounted.map((n) => (
@@ -134,7 +171,11 @@ export const Cost = memo(function Cost({ nodes, rates }: CostProps) {
           )}
 
           <p className="ct-note">
-            {cost.requests.length > 0 ? COST_NOTE_WITH_REQUESTS : COST_NOTE}
+            {cost.meters.length > 0
+              ? COST_NOTE_WITH_METERS
+              : cost.requests.length > 0
+                ? COST_NOTE_WITH_REQUESTS
+                : COST_NOTE}
           </p>
           {cost.requests.length > 0 && <p className="ct-note">{REQUEST_COST_NOTE}</p>}
         </>

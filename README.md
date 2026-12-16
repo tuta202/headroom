@@ -60,12 +60,20 @@ zone and zone b carries everything:
   while the table is a quarter busy, and 60 clears it. `A canary release on AWS` weights 95 requests to the current version
   and 5 to the new one: a glitching new version fails about 2.5 in 100, against 49 in 100 if it had
   taken all the traffic.
-- **Per-request cost.** In AWS mode the cost panel also prices what is billed per request, at the
-  rate being served now held for a month: Lambda requests, API Gateway requests (HTTP API),
-  WebSocket messages, SQS and SNS requests. Rates are AWS's own, read from the Price List API on
-  2026-12-10, first tier, before free tiers. It says what each figure leaves out: Lambda duration
-  needs a memory size, an SQS message is several requests, and DynamoDB bills by item size, so
-  none of those is guessed.
+- **What it costs, beyond the hours.** With a cloud chosen, the cost covers every way the three
+  clouds bill, not only instance hours: a flat rate a request (Lambda requests, API Gateway, SQS,
+  SNS), running time (Lambda GB-seconds, Cloud Run vCPU and memory seconds, Azure Functions
+  GB-seconds, at a memory size you pick), fixed hours and units by the hour (a load balancer, a
+  Kinesis shard, Event Hubs throughput units), units a request is more than one of (DynamoDB
+  read and write units, Kinesis payload units), and data moved or kept (CloudFront transfer, a
+  bucket's storage and its GET and PUT requests, load balancer capacity units, Pub/Sub). Rates
+  are each vendor's own, read from the AWS Price List API, the Azure Retail Prices API and Google's
+  pricing pages (dates in the data files), first tier, before free tiers. The simulator does not
+  model how big a request is or how much a store holds, so **Settings has three assumptions**
+  (request size, data per store, share of reads), with defaults you can see; a figure that rests
+  on one is marked `~` and the total says "about". What is still not priced is listed as not
+  counted, never guessed: for example Google Cloud Storage and CDN, Azure Front Door and Cosmos
+  DB request units, MediaConvert, OpenSearch, and traffic between parts or out to the internet.
 - **CloudWatch names.** In AWS mode the inspector lists the monitoring names AWS documents for a
   component (`Throttles`, `ApproximateAgeOfOldestMessage`, `HealthyHostCount` and so on) beside the
   reading the simulator shows, and says where the two differ. Names are only given for products
@@ -82,15 +90,16 @@ zone and zone b carries everything:
   AlloyDB, Firestore, BigQuery), and gives the Cloud Monitoring names Google documents beside the
   simulator readings. `A three tier web app on Google Cloud` uses the 60 second Cloud SQL failover
   gap Google's documentation gives: about 12 in 100 requests fail for 60 seconds when the primary
-  is lost, because the cache keeps answering. There is no per-request pricing for Google yet, and
-  its hardware prices were read on 2026-08-28 and are not refreshed.
+  is lost, because the cache keeps answering. Its hardware prices were read on
+  2026-08-28 and are not refreshed; Cloud Run, load balancing, Tasks, Pub/Sub, API Gateway and
+  Scheduler are priced as of 2026-12-16.
 - **Azure.** Choosing Azure in Settings now names the autoscaler (Virtual Machine Scale Sets),
   the region switch (Traffic Manager and a zone-redundant SQL Database) and the dead-letter queue
   (Service Bus), gives Azure Monitor names for the balancer, SQL Database, Managed Redis and
   Functions, and lists Application Gateway and Cosmos DB beside the boxes they fit.
   `A three tier web app on Azure` uses the under 30 second failover Microsoft documents for a
-  zone-redundant database. Like Google, it has no per-request pricing and its hardware prices were
-  read on 2026-08-28.
+  zone-redundant database. Its hardware prices were read on 2026-08-28; Functions, the load
+  balancer, Service Bus, Event Hubs and Blob Storage are priced as of 2026-12-16.
 - **Two zone examples.** `Two availability zones` (a balancer in front of a server per zone) and
   `A Multi-AZ database` (a primary, a standby and a switch with a failover gap).
 - **Five challenges**, each pinned by a test that fails as handed over and passes with the

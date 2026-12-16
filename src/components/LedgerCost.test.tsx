@@ -75,7 +75,9 @@ describe('the cost in the ledger', () => {
     hover();
     const pop = document.querySelector('.cv-cost-pop')?.textContent ?? '';
     expect(pop).toContain('estimated');
-    expect(pop).toContain('Not counted: Load balancer');
+    expect(pop).toContain('Capacity units');
+    expect(pop).toContain('Load balancer hours');
+    expect(pop).toContain('~ uses what you assumed');
   });
 
   it('prices a million requests lower when the same boxes carry more load', async () => {
@@ -135,7 +137,7 @@ describe('the cost in the ledger', () => {
       });
     }
     const money = (el: Element | null) =>
-      Number((el?.textContent ?? 'NaN').replace(/[$,]/g, ''));
+      Number((el?.textContent ?? 'NaN').replace(/[~$,]/g, ''));
     hover();
     const rows = [...document.querySelectorAll('.cv-cost-row:not(.cv-cost-total)')];
     expect(rows.length).toBeGreaterThanOrEqual(3);

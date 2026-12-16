@@ -71,3 +71,16 @@ export function mappingFor(
 ): VendorMapping | null {
   return vendor?.kinds[kind] ?? null;
 }
+
+/**
+ * The size a product starts at, for one billed by running time with no size
+ * chosen: what the vendor's own console offers first.
+ */
+export function defaultSizeFor(
+  kind: NodeKind,
+  vendor: Vendor | null,
+): VendorSize | null {
+  const name = vendor?.kinds[kind]?.defaultSize;
+  if (!name) return null;
+  return sizesFor(kind, vendor).find((s) => s.name === name) ?? null;
+}

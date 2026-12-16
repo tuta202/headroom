@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import { AWS } from './aws';
+import { AZURE } from './azure';
+import { GCP } from './gcp';
+import { DEFAULT_ASSUMPTIONS } from './assumptions';
+import { SECONDS_PER_MONTH, costDesign, usageOf } from './cost';
+import { sizesFor } from './lookup';
+import { defaultConfig } from '../../sim/presets';
+import type { NodeKind, SimNode } from '../../sim/types';
+
+/**
+ * The bill lines that are neither an hourly size nor a flat per-request rate:
+ * what each meter counts, and that a figure resting on an assumption says so.
+ * Each expected number is worked out by hand from the published rate.
+ */
+
+const node = (kind: NodeKind, over: Partial<SimNode['config']> = {}): SimNode => ({
+  id: 'n',
+  kind,
+  label: kind,
+  x: 0,
+  y: 0,
+  config: { ...defaultConfig(kind), ...over },
+});
+
+const none = () => null;
+const total = (kind: NodeKind, over = {}, rps = 0, busy = 0, assume = {}) =>
+  costDesign(
+    [node(kind, over)],
+    AWS,
+    none,
+    { n: rps },
+    {
+      busy: { n: busy },
+      assume: { ...DEFAULT_ASSUMPTIONS, ...assume },
+    },
+  );
+
+describe('time spent working', () => {
+  it('multiplies running seconds by the memory and the rate', () => {
+    const lambda = node('lambda');
+    const size = sizesFor('lambda', AWS).find((s) => s.name === '1024 MB')!;
+    const cost = costDesign([lambda], AWS, () => size, { n: 0 }, { busy: { n: 10 } });
+    const duration = cost.meters.find((m) => m.charge === 'Duration')!;
+    // 10 GB-seconds a second at $0.0000166667 over a month.
+    expect(duration.perMonth).toBeCloseTo(10 * 0.0000166667 * SECONDS_PER_MONTH, 2);
+    expect(duration.assumed).toBe(false);
+  });
+
+  it('prices an unsized function at the vendor starting size, not at nothing', () => {
+    const cost = total('lambda', {}, 0, 10);
+    const duration = cost.meters.find((m) => m.charge === 'Duration')!;
+    expect(duration.perMonth).toBeCloseTo(
+      10 * 0.125 * 0.0000166667 * SECONDS_PER_MONTH,
+      2,
+    );
+    expect(cost.unpriced).toEqual([]);
+  });
+
+  it('costs nothing for running time while the function sits idle', () => {
+    const cost = total('lambda', {}, 0, 0);
+    expect(cost.meters.find((m) => m.charge === 'Duration')?.perMonth).toBe(0);
+  });
+
+  it('bills a container by vCPU-seconds and GiB-seconds together', () => {
+    const size = sizesFor('lambda', GCP).find((s) => s.name === '2 vCPU, 2 GiB')!;
+    const cost = costDesign(
+      [node('lambda')],
+      GCP,
+      () => size,
+      { n: 0 },
+      { busy: { n: 3 } },
+    );
+    const run = cost.meters.find((m) => m.charge.startsWith('CPU and memory'))!;
+    expect(run.perMonth).toBeCloseTo(
+      (3 * 2 * 0.000024 + 3 * 2 * 0.0000025) * SECONDS_PER_MONTH,
+      2,
+    );
+  });
+
+  it("is derived from completions and service time, or a function's own readout", () => {
+    const svc = node('service', { serviceMs: 200 });
+    const lam = node('lambda');
+    svc.id = 'a';
+    lam.id = 'b';
+    lam.config.maxConcurrency = 100;
+    const { rates, busy } = usageOf([svc, lam], {
+      a: { throughput: 50 },
+      b: { throughput: 50, runningNow: 90, utilization: 0.12 },
+    });
+    expect(rates).toEqual({ a: 50, b: 50 });
+    expect(busy.a).toBeCloseTo(10, 5);
+    // The smoothed concurrency, 12 of 100, not the instant 90.
+    expect(busy.b).toBe(12);
+  });
+});
+
+describe('fixed and by-the-unit lines', () => {
+  it('charges a load balancer by the hour even with no traffic', () => {
+    const cost = total('lb', {}, 0);
+    expect(
+      cost.meters.find((m) => m.charge === 'Load balancer hours')?.perMonth,
+    ).toBeCloseTo(0.0225 * 730, 3);
+    expect(cost.unpriced).toEqual([]);
+  });
+
+  it('counts capacity units from the larger of requests and data', () => {
+    const cost = total('lb', {}, 1000, 0, { payloadKb: 50 });
+    const units = cost.meters.find((m) => m.charge === 'Capacity units')!;
+    // 1000 req/s is 40 units by requests; 50 KB each is 171.66 GB an hour.
+    const gbPerHour = (1000 * 50 * 3600) / 1_048_576;
+    expect(units.perMonth).toBeCloseTo(gbPerHour * 0.008 * 730, 2);
+    expect(units.assumed).toBe(true);
+  });
+
+  it('charges by the shard hour, one per partition', () => {
+    const cost = total('streambroker', { partitions: 4 }, 0);
+    expect(cost.meters.find((m) => m.charge === 'Shard hours')?.perMonth).toBeCloseTo(
+      4 * 0.015 * 730,
+      3,
+    );
+  });
+
+  it('counts throughput units at one for each thousand events a second, at least one', () => {
+    const hubs = (rps: number) =>
+      costDesign([node('streambroker')], AZURE, none, { n: rps }).meters.find(
+        (m) => m.charge === 'Throughput units',
+      )!.perMonth;
+    expect(hubs(0)).toBeCloseTo(0.03 * 730, 3);
+    expect(hubs(2500)).toBeCloseTo(3 * 0.03 * 730, 3);
+  });
+
+  it('adds a flat monthly fee as it stands', () => {
+    const cost = total('ratelimiter', {}, 0);
+    expect(
+      cost.meters.filter((m) => m.detail === 'a month').map((m) => m.perMonth),
+    ).toEqual(expect.arrayContaining([5, 1]));
+  });
+});
+
+describe('units a request is more than one of', () => {
+  it('rounds a payload up to whole units and splits reads from writes', () => {
+    // 50 KB: 13 read units of 4 KB, 50 write units of 1 KB; 80% reads.
+    const cost = total('shard', {}, 100, 0, { payloadKb: 50, readShare: 0.8 });
+    const read = cost.meters.find((m) => m.charge === 'Read request units')!;
+    const write = cost.meters.find((m) => m.charge === 'Write request units')!;
+    expect(read.perMonth).toBeCloseTo(80 * 13 * 0.125 * (SECONDS_PER_MONTH / 1e6), 2);
+    expect(write.perMonth).toBeCloseTo(20 * 50 * 0.625 * (SECONDS_PER_MONTH / 1e6), 2);
+    expect(read.assumed && write.assumed).toBe(true);
+  });
+
+  it('does not list a table as left out any more', () => {
+    const cost = total('shard', {}, 100);
+    expect(cost.notCounted).toEqual([]);
+    expect(cost.unpriced).toEqual([]);
+  });
+});
+
+describe('data moved and kept', () => {
+  it('prices what is served from the assumed payload', () => {
+    const cost = total('cdn', {}, 100, 0, { payloadKb: 50 });
+    const out = cost.meters.find((m) => m.charge === 'Data transfer out')!;
+    const gb = (100 * 50 * SECONDS_PER_MONTH) / 1_048_576;
+    expect(out.perMonth).toBeCloseTo(gb * 0.085, 2);
+    expect(out.assumed).toBe(true);
+  });
+
+  it('prices what is held from the assumed size, whatever the load', () => {
+    const idle = total('objectstore', {}, 0, 0, { storedGb: 200 });
+    const busy = total('objectstore', {}, 500, 0, { storedGb: 200 });
+    const stored = (c: typeof idle) =>
+      c.meters.find((m) => m.charge === 'Storage')!.perMonth;
+    expect(stored(idle)).toBeCloseTo(200 * 0.023, 6);
+    expect(stored(busy)).toBe(stored(idle));
+  });
+
+  it('rises with the payload and with nothing else changed', () => {
+    const small = total('cdn', {}, 100, 0, { payloadKb: 10 });
+    const large = total('cdn', {}, 100, 0, { payloadKb: 500 });
+    expect(large.perMonth).toBeGreaterThan(small.perMonth);
+  });
+});
+
+describe('the total', () => {
+  it('includes every line, and an unpriced kind stays unpriced', () => {
+    const cost = total('shard', {}, 100);
+    expect(cost.perMonth).toBeCloseTo(
+      cost.meters.reduce((a, m) => a + m.perMonth, 0),
+      6,
+    );
+    const none2 = costDesign([node('graphdb')], AWS, none);
+    expect(none2.unpriced).toEqual(['graphdb']);
+  });
+
+  it('prices nothing without a vendor', () => {
+    const cost = costDesign([node('cdn')], null, none, { n: 100 });
+    expect(cost.meters).toEqual([]);
+    expect(cost.perMonth).toBe(0);
+  });
+});

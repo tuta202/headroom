@@ -98,9 +98,16 @@ describe('monitoring names', () => {
 });
 
 describe('billing', () => {
-  it('adds no figure for Pub/Sub, which bills by volume the simulator does not model', () => {
-    const r = GCP.kinds.pubsub?.requests;
-    expect(r?.perMillion).toBeNull();
-    expect(r?.note).toContain('no figure');
+  it('prices Pub/Sub by the data it carries, as a floor, not by request', () => {
+    expect(GCP.kinds.pubsub?.requests).toBeUndefined();
+    const line = GCP.kinds.pubsub?.charges?.find((c) => c.meter === 'perGb');
+    expect(line).toMatchObject({ of: 'served', perGb: 40 / 1024 });
+    expect(line?.note).toContain('floor');
+  });
+
+  it('prices Cloud Run functions by running time and by request', () => {
+    const lambda = GCP.kinds.lambda!;
+    expect(lambda.sizes?.map((s) => s.name)).toContain(lambda.defaultSize);
+    expect(lambda.charges?.map((c) => c.meter).sort()).toEqual(['busy', 'perMillion']);
   });
 });

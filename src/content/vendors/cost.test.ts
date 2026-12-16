@@ -11,6 +11,7 @@ import {
   perMonthAt,
 } from './cost';
 import { AWS } from './aws';
+import { AZURE } from './azure';
 import { GCP } from './gcp';
 import { sizesFor } from './lookup';
 import type { VendorSize } from './types';
@@ -237,18 +238,21 @@ describe('per-request charges', () => {
   });
 
   it('lists a part whose billed unit is not modelled, without adding to the total', () => {
-    const cost = costDesign([table], AWS, none, { t: 500 });
+    const cost = costDesign([table], AZURE, none, { t: 500 });
     expect(cost.requests).toEqual([]);
     expect(cost.notCounted).toHaveLength(1);
-    expect(cost.notCounted[0]?.note).toContain('item size');
+    expect(cost.notCounted[0]?.note).toContain('request unit');
     expect(cost.perMonth).toBe(0);
     expect(cost.unpriced).toEqual([]);
   });
 
-  it('prices nothing at a vendor with no per-request data', () => {
-    const cost = costDesign([fn], GCP, none, { fn: 100 });
+  it('prices only the load balancer hours at a part nothing runs through', () => {
+    const lb = { ...fn, id: 'lb', kind: 'lb' as const, label: 'LB' };
+    const cost = costDesign([lb], GCP, none, { lb: 0 });
     expect(cost.requests).toEqual([]);
-    expect(cost.perMonth).toBe(0);
+    expect(cost.meters.map((m) => m.charge)).toEqual(
+      expect.arrayContaining(['Forwarding rule hours']),
+    );
   });
 
   it('never says compute only once per-request charges are in the total', () => {

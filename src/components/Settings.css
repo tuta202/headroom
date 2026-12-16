@@ -320,3 +320,36 @@
     height: 44px;
   }
 }
+
+/* A labelled number with its unit, for the cost assumptions. */
+.st-number-row {
+  display: grid;
+  gap: var(--sp-1);
+}
+
+.st-number {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.st-number-input {
+  width: 8em;
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  background: var(--surface);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-btn);
+}
+
+.st-number-input:focus-visible {
+  outline: var(--bw-strong) solid var(--accent);
+  outline-offset: 1px;
+}
+
+.st-number-unit {
+  color: var(--text-dim);
+}

@@ -1,5 +1,7 @@
 import type { NodeConfig, NodeKind, SimNode } from '../../sim/types';
-import type { Vendor, VendorSize } from './types';
+import type { Charge, Vendor, VendorSize } from './types';
+import { DEFAULT_ASSUMPTIONS, type Assumptions } from './assumptions';
+import { defaultSizeFor } from './lookup';
 
 /* ------------------------------------------------------------------ *
  * What a design would cost.
@@ -85,8 +87,29 @@ export interface NotCounted {
   note: string;
 }
 
+/**
+ * One line of the bill that is not an hourly size or a flat per-request rate:
+ * a load balancer's capacity units, a bucket's storage, a function's running
+ * time. See Charge in types.ts for the meters.
+ */
+export interface MeterCost {
+  nodeId: string;
+  label: string;
+  /** What the line is called on the vendor's bill. */
+  charge: string;
+  /** The quantity it was worked out from, in words: "3.2 GB-s a second". */
+  detail: string;
+  perMonth: number;
+  /** True when a stated assumption (payload size, data held) was used. */
+  assumed: boolean;
+  /** What the line leaves out. */
+  note?: string;
+}
+
 export interface DesignCost {
   nodes: NodeCost[];
+  /** The rest of each bill: see MeterCost. Included in the total. */
+  meters: MeterCost[];
   /** Per-request charges, in the same total. Empty without rates. */
   requests: RequestCost[];
   /** Billed per request, with no figure because the unit is not modelled. */
@@ -102,6 +125,163 @@ export const SECONDS_PER_MONTH = HOURS_PER_MONTH * 3600;
 /** What a steady rate of billed units costs over a month. */
 export function perMonthAt(perSecond: number, perMillion: number): number {
   return (perSecond * SECONDS_PER_MONTH * perMillion) / 1_000_000;
+}
+
+/** What each node is doing now, for the meters that count work done. */
+export interface Usage {
+  /** Concurrent seconds of running time a second, by node id. */
+  busy?: Readonly<Record<string, number>>;
+  /** What the reader has said about sizes and data, which the engine lacks. */
+  assume?: Readonly<Assumptions>;
+}
+
+/**
+ * What each node is doing, from the engine's per-node readings, in the two
+ * forms a bill counts it in: requests finished a second, and seconds of
+ * running time a second.
+ *
+ * A lambda reports concurrency, waiting on what it calls included (that time
+ * is billed), as `utilization` of its concurrency limit, which the engine
+ * smooths over about a second. That is read in preference to `runningNow`,
+ * which is the instant and jumps with every burst. Anything else is its
+ * completions times how long each takes (Little's law).
+ */
+export function usageOf(
+  nodes: readonly SimNode[],
+  stats: Readonly<
+    Record<
+      string,
+      { throughput?: number; runningNow?: number; utilization?: number } | undefined
+    >
+  >,
+): { rates: Record<string, number>; busy: Record<string, number> } {
+  const rates: Record<string, number> = {};
+  const busy: Record<string, number> = {};
+  for (const n of nodes) {
+    const st = stats[n.id];
+    const t = st?.throughput;
+    if (typeof t !== 'number' || !Number.isFinite(t)) continue;
+    rates[n.id] = Math.round(t * 10) / 10;
+    const limit = n.config.maxConcurrency;
+    const smooth =
+      typeof st?.utilization === 'number' &&
+      Number.isFinite(st.utilization) &&
+      typeof limit === 'number' &&
+      limit > 0
+        ? st.utilization * limit
+        : null;
+    const running =
+      typeof st?.runningNow === 'number' && Number.isFinite(st.runningNow)
+        ? (smooth ?? st.runningNow)
+        : (t * (n.config.serviceMs ?? 0)) / 1000;
+    busy[n.id] = Math.round(Math.max(0, running) * 100) / 100;
+  }
+  return { rates, busy };
+}
+
+/** KB in a GB. Bills count a GB as 2^30 bytes. */
+export const KB_PER_GB = 1_048_576;
+
+const fmt = (n: number) =>
+  n >= 100 ? Math.round(n).toLocaleString('en-US') : String(Math.round(n * 100) / 100);
+
+/**
+ * Work out one line of a bill. Returns null where it cannot be: a running-time
+ * charge with no memory size to multiply by.
+ */
+function meterCost(
+  charge: Charge,
+  node: SimNode,
+  size: VendorSize | null,
+  rps: number,
+  busy: number,
+  a: Readonly<Assumptions>,
+): Omit<MeterCost, 'nodeId' | 'label' | 'charge'> | null {
+  const note = charge.note;
+  switch (charge.meter) {
+    case 'hour':
+      return {
+        perMonth: charge.perHour * HOURS_PER_MONTH,
+        detail: 'always on',
+        assumed: false,
+        note,
+      };
+    case 'month':
+      return { perMonth: charge.perMonth, detail: 'a month', assumed: false, note };
+    case 'unitHour': {
+      const units =
+        charge.units === 'partitions'
+          ? Math.max(1, Math.floor(node.config.partitions ?? 1))
+          : Math.max(1, Math.ceil(rps / charge.units.perRps));
+      return {
+        perMonth: units * charge.perHour * HOURS_PER_MONTH,
+        detail: `${units} unit${units === 1 ? '' : 's'}`,
+        assumed: false,
+        note,
+      };
+    }
+    case 'capacity': {
+      const gbPerHour = (rps * a.payloadKb * 3600) / KB_PER_GB;
+      const units = Math.max(
+        rps / charge.rpsPerUnit,
+        gbPerHour / charge.gbPerHourPerUnit,
+      );
+      return {
+        perMonth: units * charge.perUnitHour * HOURS_PER_MONTH,
+        detail: `${fmt(units)} units at ${fmt(rps)} req/s`,
+        assumed: true,
+        note,
+      };
+    }
+    case 'busy': {
+      if (!size) return null;
+      const gb = busy * size.memory;
+      const vcpu = busy * (size.vcpu ?? 0);
+      const perSecond =
+        gb * (charge.perGbSecond ?? 0) + vcpu * (charge.perVcpuSecond ?? 0);
+      return {
+        perMonth: perSecond * SECONDS_PER_MONTH,
+        detail: `${fmt(busy)} running on average, ${size.name}`,
+        assumed: false,
+        note,
+      };
+    }
+    case 'perMillion': {
+      const share =
+        charge.share === 'reads'
+          ? a.readShare
+          : charge.share === 'writes'
+            ? 1 - a.readShare
+            : 1;
+      const perRequest = charge.unitKb
+        ? Math.max(1, Math.ceil(a.payloadKb / charge.unitKb))
+        : 1;
+      const perSecond = rps * share * perRequest;
+      return {
+        perMonth: perMonthAt(perSecond, charge.perMillion),
+        detail: `${fmt(perSecond)} ${charge.unit} a second`,
+        assumed: Boolean(charge.unitKb || charge.share),
+        note,
+      };
+    }
+    case 'perGb': {
+      if (charge.of === 'stored') {
+        return {
+          perMonth: a.storedGb * charge.perGb,
+          detail: `${fmt(a.storedGb)} GB held`,
+          assumed: true,
+          note,
+        };
+      }
+      const gbPerMonth = (rps * a.payloadKb * SECONDS_PER_MONTH) / KB_PER_GB;
+      return {
+        perMonth: gbPerMonth * charge.perGb,
+        detail: `${fmt(gbPerMonth)} GB a month`,
+        assumed: true,
+        note,
+      };
+    }
+  }
 }
 
 /**
@@ -121,14 +301,37 @@ export function costDesign(
   vendor: Vendor | null,
   sizeOf: (node: SimNode) => VendorSize | null,
   rates: Readonly<Record<string, number>> = {},
+  usage: Usage = {},
 ): DesignCost {
   const out: NodeCost[] = [];
+  const meters: MeterCost[] = [];
+  const assume = usage.assume ?? DEFAULT_ASSUMPTIONS;
   const requests: RequestCost[] = [];
   const notCounted: NotCounted[] = [];
   const unpriced: string[] = [];
-  if (!vendor) return { nodes: out, requests, notCounted, perMonth: 0, unpriced: [] };
+  if (!vendor) {
+    return { nodes: out, meters, requests, notCounted, perMonth: 0, unpriced: [] };
+  }
 
   for (const node of nodes) {
+    const charges = vendor.kinds[node.kind]?.charges;
+    if (charges?.length) {
+      // A function billed by running time starts at the vendor's own default
+      // size when none has been chosen.
+      const size = sizeOf(node) ?? defaultSizeFor(node.kind, vendor);
+      const rps = Math.max(0, rates[node.id] ?? 0);
+      const busy = Math.max(0, usage.busy?.[node.id] ?? 0);
+      let lacking = false;
+      for (const c of charges) {
+        const m = meterCost(c, node, size, rps, busy, assume);
+        if (!m) {
+          lacking = true;
+          continue;
+        }
+        meters.push({ nodeId: node.id, label: node.label, charge: c.label, ...m });
+      }
+      if (lacking) unpriced.push(node.label);
+    }
     const billed = vendor.kinds[node.kind]?.requests;
     if (billed) {
       // Billed per request, not per hour: it is neither sized nor "unpriced".
@@ -153,7 +356,7 @@ export function costDesign(
       // A client is not a thing you rent, so it is not "unpriced" in the
       // sense of missing data. Only components the vendor actually sells
       // are reported as a gap in the total.
-      if (node.kind !== 'client' && vendor.kinds[node.kind]) {
+      if (node.kind !== 'client' && vendor.kinds[node.kind] && !charges?.length) {
         unpriced.push(node.label);
       }
       continue;
@@ -172,12 +375,15 @@ export function costDesign(
 
   out.sort((a, b) => b.perMonth - a.perMonth);
   requests.sort((a, b) => b.perMonth - a.perMonth);
+  meters.sort((a, b) => b.perMonth - a.perMonth);
   return {
     nodes: out,
+    meters,
     requests,
     notCounted,
     perMonth:
       out.reduce((sum, n) => sum + n.perMonth, 0) +
+      meters.reduce((sum, m) => sum + m.perMonth, 0) +
       requests.reduce((sum, r) => sum + r.perMonth, 0),
     unpriced,
   };
@@ -202,5 +408,9 @@ export const REQUEST_COST_NOTE =
   'Per-request charges are the rate being served now, held for a month, at the first price tier and before free tiers. They assume the load never changes.';
 
 /** The same caveat when per-request charges are in the total, so it never says "compute only". */
+export const COST_NOTE_WITH_METERS =
+  'Hourly compute and the charges that follow the load (requests, running time, data), at on-demand list prices. Lines marked ~ rest on sizes you assumed. A real bill also carries traffic between parts and out to the internet unless a line says so, backups and support, free tiers, and discounts for commitment.';
+
+/** The same, for a total that has per-request charges but nothing else. */
 export const COST_NOTE_WITH_REQUESTS =
   'Hourly compute and per-request charges, at on-demand rates. A real bill also carries storage, network egress, backups and support, and discounts for commitment.';
