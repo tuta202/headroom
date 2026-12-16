@@ -1,4 +1,4 @@
-import { useAssumptions } from '../content/vendors/assumptions';
+import { useCostState } from '../content/vendors/assumptions';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { presenceEnd, usePresence } from './presence';
@@ -318,7 +318,8 @@ function Result({
 }) {
   const vendor = useVendor();
   const sizes = useSizes();
-  const assume = useAssumptions();
+  const inputs = useCostState();
+  const assume = inputs.assume;
   const priced = useMemo(
     () =>
       vendor
@@ -327,10 +328,10 @@ function Result({
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             report.servedAtOffered,
-            { busy: report.busyAtOffered, assume },
+            { busy: report.busyAtOffered, assume, nodeAssume: inputs.nodes },
           )
         : null,
-    [design, vendor, sizes, report, assume],
+    [design, vendor, sizes, report, inputs],
   );
   const summary = useMemo(() => {
     if (!priced || !vendor) return null;
@@ -344,7 +345,7 @@ function Result({
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             usage.rates,
-            { busy: usage.busy, assume },
+            { busy: usage.busy, assume, nodeAssume: inputs.nodes },
           )
         : undefined;
     const weakest = weakestZone(report);
@@ -352,7 +353,7 @@ function Result({
       healthy: at(report.healthy.usage),
       zone: at(weakest?.limit.usage),
     });
-  }, [priced, report, design, vendor, sizes, assume]);
+  }, [priced, report, design, vendor, sizes, assume, inputs]);
 
   const head = report.healthy;
   const headWhy = useMemo(() => explain(design, head), [design, head]);

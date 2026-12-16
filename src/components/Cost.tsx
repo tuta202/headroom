@@ -3,7 +3,7 @@ import type { SimNode } from '../sim/types';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
 import { defaultSizeFor, sizesFor } from '../content/vendors/lookup';
-import { useAssumptions } from '../content/vendors/assumptions';
+import { useCostState } from '../content/vendors/assumptions';
 import {
   COST_NOTE,
   COST_NOTE_WITH_METERS,
@@ -49,7 +49,8 @@ function formatRate(perSecond: number, unit: string): string {
 export const Cost = memo(function Cost({ nodes, rates, busy }: CostProps) {
   const vendor = useVendor();
   const sizes = useSizes();
-  const assume = useAssumptions();
+  const inputs = useCostState();
+  const assume = inputs.assume;
 
   const cost = useMemo(
     () =>
@@ -63,9 +64,9 @@ export const Cost = memo(function Cost({ nodes, rates, busy }: CostProps) {
           return sizesFor(node.kind, vendor).find((s) => s.name === name) ?? null;
         },
         rates,
-        { busy, assume },
+        { busy, assume, nodeAssume: inputs.nodes },
       ),
-    [nodes, vendor, sizes, rates, busy, assume],
+    [nodes, vendor, sizes, rates, busy, assume, inputs.nodes],
   );
 
   if (!vendor) return null;
@@ -147,7 +148,8 @@ export const Cost = memo(function Cost({ nodes, rates, busy }: CostProps) {
             <p className="ct-note">
               Marked ~ uses what you assumed: {assume.payloadKb} KB a request,{' '}
               {assume.storedGb} GB held per store, {Math.round(assume.readShare * 100)}%
-              reads. Change them in Settings.
+              reads, {assume.jobMinutes} min a job. Change them in Settings, or for one
+              part in the inspector.
             </p>
           )}
 

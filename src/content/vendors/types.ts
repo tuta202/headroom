@@ -79,6 +79,7 @@ export interface VendorSize {
  *   perMillion units of work, a price a million: requests, and units a request
  *             is more than one of (a read unit covers 4 KB)
  *   perGb     data: moved out (served) or kept (stored)
+ *   perMinute media processed, by the minute, for a job of the assumed length
  *
  * Quantities the simulator has no model of (how big a response is, how much a
  * store holds) are read from the reader's stated assumptions, and a line that
@@ -132,6 +133,8 @@ export type Charge = {
       share?: 'reads' | 'writes';
     }
   | { meter: 'perGb'; perGb: number; of: 'served' | 'stored' }
+  /** Media processed, by the minute: each request is a job of the assumed length. */
+  | { meter: 'perMinute'; perMinute: number }
 );
 
 /** What one component kind is called at this vendor, and how it can be sized. */

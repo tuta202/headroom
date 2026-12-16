@@ -4,7 +4,7 @@ import type { SimNode, SimSnapshot } from '../sim/types';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
 import { SECONDS_PER_MONTH, formatMoney, usageOf } from '../content/vendors/cost';
-import { useAssumptions } from '../content/vendors/assumptions';
+import { useCostState } from '../content/vendors/assumptions';
 import { priceDesign } from '../learn/capacityCost';
 
 /* ==========================================================================
@@ -37,7 +37,8 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
   const vendor = useVendor();
   const sizes = useSizes();
 
-  const assume = useAssumptions();
+  const inputs = useCostState();
+  const assume = inputs.assume;
   const { rates: served, busy } = usageOf(nodes, snapshot?.nodes ?? {});
   // Rates change every snapshot; the parts of the figure that do not are the
   // sizes, so key on what the reader can change and the rounded rates.
@@ -51,12 +52,12 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             served,
-            { busy, assume },
+            { busy, assume, nodeAssume: inputs.nodes },
           )
         : null,
     // `served` and `busy` are rebuilt every render; `rateKey` stands for them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nodes, vendor, sizes, assume, rateKey],
+    [nodes, vendor, sizes, inputs, rateKey],
   );
 
   // Spent so far: the rate now, over the simulated time since the last
@@ -184,7 +185,8 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
               <span className="cv-cost-note">
                 ~ uses what you assumed: {assume.payloadKb} KB a request,{' '}
                 {assume.storedGb} GB held per store,{' '}
-                {Math.round(assume.readShare * 100)}% reads. Change them in Settings.
+                {Math.round(assume.readShare * 100)}% reads, {assume.jobMinutes} min a
+                job. Change them in Settings, or for one part in the inspector.
               </span>
             )}
             {left.length > 0 && (

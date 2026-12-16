@@ -1,7 +1,7 @@
 import { deriveFromSize } from '../content/vendors/derive';
 import { costDesign, type DesignCost } from '../content/vendors/cost';
 import { defaultSizeFor, sizesFor } from '../content/vendors/lookup';
-import type { Assumptions } from '../content/vendors/assumptions';
+import type { Assumptions } from '../sim/costInputs';
 import type { Vendor, VendorSize } from '../content/vendors/types';
 import type { SimNode } from '../sim/types';
 import { headroom, weakestZone, type CapacityReport } from './capacity';
@@ -73,6 +73,7 @@ export function priceDesign(
   usage: {
     busy?: Readonly<Record<string, number>>;
     assume?: Readonly<Assumptions>;
+    nodeAssume?: Readonly<Record<string, Partial<Assumptions> | undefined>>;
   } = {},
 ): PricedDesign {
   const estimated: PricedDesign['estimated'] = [];

@@ -1,6 +1,8 @@
 import { isTopology } from './clipboard';
 import { sanitizeAnnotations } from './sim/annotations';
+import { sanitizeCostInputs } from './sim/costInputs';
 import { sanitizeFaults } from './sim/faults';
+import { currentCostInputs } from './content/vendors/assumptions';
 import { sanitizeSeed } from './sim/seed';
 import type { Topology, NodeKind } from './sim/types';
 import { defaultConfig } from './sim/presets';
@@ -286,12 +288,26 @@ function framed(flag: number, body: Bytes): Bytes {
 }
 
 /**
+ * The design as it is shared: carrying the figures its cost is worked out
+ * from, when the reader has set any. What they set lives with the reader's
+ * settings, not in the design they are editing, so it is added here, at the
+ * edge, and only what differs from the defaults and concerns a part this
+ * design holds. A design that already carries its own keeps them. A reader who
+ * has changed nothing adds nothing, and the link is byte for byte what it was.
+ */
+function withCost(topology: Topology): Topology {
+  if (topology.cost) return topology;
+  const cost = currentCostInputs(new Set(topology.nodes.map((n) => n.id)));
+  return cost ? { ...topology, cost } : topology;
+}
+
+/**
  * The bytes behind the prefix: a flag byte, then the packed design either
  * as is or deflated, whichever is shorter. Exposed for the size benchmark
  * so it can measure exactly what a link carries.
  */
 export async function encodeBytes(topology: Topology): Promise<Bytes> {
-  const packed = packTopology(topology);
+  const packed = packTopology(withCost(topology));
   if (hasCompression()) {
     try {
       const deflated = await deflate(packed);
@@ -465,6 +481,11 @@ function validate(parsed: Parsed | null): ShareResult {
   // graph that just passed, and an entry pointing at nothing is dropped.
   const faults = sanitizeFaults(parsed.faults, candidate);
   const seed = sanitizeSeed(parsed.seed);
+  // The figures the cost was told, kept to the parts this design holds.
+  const cost = sanitizeCostInputs(
+    parsed.cost,
+    new Set(candidate.nodes.map((n: { id: string }) => n.id)),
+  );
 
   return {
     status: 'ok',
@@ -474,6 +495,7 @@ function validate(parsed: Parsed | null): ShareResult {
       ...(annotations.length > 0 ? { annotations } : {}),
       ...(faults.length > 0 ? { faults } : {}),
       ...(seed !== undefined ? { seed } : {}),
+      ...(cost !== undefined ? { cost } : {}),
     },
   };
 }
@@ -485,6 +507,7 @@ interface Parsed {
   annotations?: unknown;
   faults?: unknown;
   seed?: unknown;
+  cost?: unknown;
 }
 
 /**

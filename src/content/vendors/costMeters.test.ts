@@ -249,3 +249,42 @@ describe('the total', () => {
     expect(cost.perMonth).toBe(0);
   });
 });
+
+describe('figures for one part', () => {
+  it('replace the shared ones for that part only', () => {
+    const a = { ...node('cdn'), id: 'a' };
+    const b = { ...node('cdn'), id: 'b' };
+    const cost = costDesign(
+      [a, b],
+      AWS,
+      none,
+      { a: 100, b: 100 },
+      {
+        assume: { ...DEFAULT_ASSUMPTIONS, payloadKb: 10 },
+        nodeAssume: { b: { payloadKb: 500 } },
+      },
+    );
+    const out = (id: string) =>
+      cost.meters.find((m) => m.nodeId === id && m.charge === 'Data transfer out')!
+        .perMonth;
+    expect(out('b') / out('a')).toBeCloseTo(50, 6);
+  });
+
+  it('use the shared figure for what a part does not set', () => {
+    const a = { ...node('objectstore'), id: 'a' };
+    const cost = costDesign(
+      [a],
+      AWS,
+      none,
+      { a: 0 },
+      {
+        assume: { ...DEFAULT_ASSUMPTIONS, storedGb: 100 },
+        nodeAssume: { a: { payloadKb: 1 } },
+      },
+    );
+    expect(cost.meters.find((m) => m.charge === 'Storage')!.perMonth).toBeCloseTo(
+      100 * 0.023,
+      6,
+    );
+  });
+});

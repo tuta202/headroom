@@ -448,6 +448,12 @@ const ASSUMPTION_FIELDS: {
     percent: true,
     hint: 'Of the requests to a store, how many read and how many write. They are priced differently.',
   },
+  {
+    key: 'jobMinutes',
+    label: 'Length of a job',
+    unit: 'min',
+    hint: 'Minutes of media one request to a transcoder processes. It is billed by the minute.',
+  },
 ];
 
 function AssumptionField({ field }: { field: (typeof ASSUMPTION_FIELDS)[number] }) {
@@ -498,8 +504,9 @@ function CostAssumptions() {
         Cost assumptions
       </h3>
       <p className="st-hint">
-        A bill counts things the simulator does not model. These fill the gap, and any
-        figure that uses one is marked as approximate.
+        A bill counts things the simulator does not model. These fill the gap for every
+        part, and any figure that uses one is marked as approximate. A single part can
+        have its own in the inspector.
         {changed ? '' : ' These are the defaults.'}
       </p>
       {ASSUMPTION_FIELDS.map((f) => (

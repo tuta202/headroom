@@ -4,6 +4,9 @@ import { useVendor } from '../content/vendors/useVendor';
 import { mappingFor, sizesFor } from '../content/vendors/lookup';
 import { DERIVED_NOTE, applySize, isSizedKind } from '../content/vendors/derive';
 import { setSize, sizeKey, useSizes } from '../content/vendors/sizing';
+import { setNodeAssumption, useCostState } from '../content/vendors/assumptions';
+import { ASSUMPTION_LIMITS, type Assumptions } from '../sim/costInputs';
+import type { Charge } from '../content/vendors/types';
 import './VendorPanel.css';
 
 /* ==========================================================================
@@ -25,6 +28,97 @@ export interface VendorPanelProps {
   kind: NodeKind;
   config: NodeConfig;
   onChange: (patch: Partial<NodeConfig>) => void;
+}
+
+/** What each stated figure is, and the part of a bill that reads it. */
+const FIELDS: {
+  key: keyof Assumptions;
+  label: string;
+  unit: string;
+  percent?: boolean;
+  uses: (c: Charge) => boolean;
+}[] = [
+  {
+    key: 'payloadKb',
+    label: 'Size of a request',
+    unit: 'KB',
+    uses: (c) =>
+      c.meter === 'capacity' ||
+      (c.meter === 'perGb' && c.of === 'served') ||
+      (c.meter === 'perMillion' && c.unitKb !== undefined),
+  },
+  {
+    key: 'storedGb',
+    label: 'Data held',
+    unit: 'GB',
+    uses: (c) => c.meter === 'perGb' && c.of === 'stored',
+  },
+  {
+    key: 'readShare',
+    label: 'Share of reads',
+    unit: '%',
+    percent: true,
+    uses: (c) => c.meter === 'perMillion' && c.share !== undefined,
+  },
+  {
+    key: 'jobMinutes',
+    label: 'Length of a job',
+    unit: 'min',
+    uses: (c) => c.meter === 'perMinute',
+  },
+];
+
+/**
+ * The figures this part's bill rests on that the simulator does not know, each
+ * left blank to use the shared figure from Settings. Only the ones this
+ * product's bill reads are offered.
+ */
+function BilledOn({ nodeId, charges }: { nodeId: string; charges: readonly Charge[] }) {
+  const state = useCostState();
+  const fields = FIELDS.filter((f) => charges.some(f.uses));
+  if (fields.length === 0) return null;
+  return (
+    <div className="vp-billed">
+      <p className="label vp-eyebrow">This part is billed on</p>
+      {fields.map((f) => {
+        const own = state.nodes[nodeId]?.[f.key];
+        const shared = state.assume[f.key];
+        const show = (n: number) => String(f.percent ? Math.round(n * 100) : n);
+        const lim = ASSUMPTION_LIMITS[f.key];
+        return (
+          <label key={f.key} className="vp-field">
+            <span className="vp-label">{f.label}</span>
+            <span className="vp-number">
+              <input
+                className="vp-select vp-number-input"
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min={f.percent ? lim.min * 100 : lim.min}
+                max={f.percent ? lim.max * 100 : lim.max}
+                value={own === undefined ? '' : show(own)}
+                placeholder={show(shared)}
+                aria-label={`${f.label}, ${f.unit}. Blank uses the shared figure, ${show(shared)}.`}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  if (raw === '') return setNodeAssumption(nodeId, f.key, null);
+                  const n = Number(raw);
+                  if (Number.isFinite(n)) {
+                    setNodeAssumption(nodeId, f.key, f.percent ? n / 100 : n);
+                  }
+                }}
+              />
+              <span className="vp-unit">{f.unit}</span>
+            </span>
+          </label>
+        );
+      })}
+      <p className="vp-derived">
+        Blank uses the figure in Settings. The simulator does not know these, so the
+        cost marks what rests on them with ~.
+      </p>
+    </div>
+  );
 }
 
 export function VendorPanel({ nodeId, kind, config, onChange }: VendorPanelProps) {
@@ -71,6 +165,10 @@ export function VendorPanel({ nodeId, kind, config, onChange }: VendorPanelProps
             ))}
           </ul>
         </div>
+      )}
+
+      {mapping.charges && mapping.charges.length > 0 && (
+        <BilledOn nodeId={nodeId} charges={mapping.charges} />
       )}
 
       {sizes.length > 0 && (

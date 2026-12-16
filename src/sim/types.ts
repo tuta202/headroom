@@ -741,6 +741,13 @@ export interface Topology {
    */
   annotations?: import('./annotations').Annotation[];
   /**
+   * What the cost is told that the engine does not know (request size, data
+   * held, share of reads), for the design as a whole and for single parts.
+   * Priced only; the engine never reads it. Optional so every existing
+   * topology stays valid unchanged. The shape is in costInputs.ts.
+   */
+  cost?: import('./costInputs').CostInputs;
+  /**
    * A timed fault schedule: crashes, slowdowns, error bursts and cut links,
    * each pinned to a moment of simulated time. The engine plays it from the
    * event loop, so the same seed, topology and schedule replay the same run

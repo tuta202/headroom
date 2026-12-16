@@ -1,6 +1,6 @@
 import type { NodeConfig, NodeKind, SimNode } from '../../sim/types';
 import type { Charge, Vendor, VendorSize } from './types';
-import { DEFAULT_ASSUMPTIONS, type Assumptions } from './assumptions';
+import { DEFAULT_ASSUMPTIONS, type Assumptions } from '../../sim/costInputs';
 import { defaultSizeFor } from './lookup';
 
 /* ------------------------------------------------------------------ *
@@ -133,6 +133,8 @@ export interface Usage {
   busy?: Readonly<Record<string, number>>;
   /** What the reader has said about sizes and data, which the engine lacks. */
   assume?: Readonly<Assumptions>;
+  /** Where a part differs from that, by node id. */
+  nodeAssume?: Readonly<Record<string, Partial<Assumptions> | undefined>>;
 }
 
 /**
@@ -275,6 +277,15 @@ function meterCost(
         note,
       };
     }
+    case 'perMinute': {
+      const minutes = rps * a.jobMinutes;
+      return {
+        perMonth: minutes * SECONDS_PER_MONTH * charge.perMinute,
+        detail: `${fmt(minutes)} minutes of media a second`,
+        assumed: true,
+        note,
+      };
+    }
     case 'perGb': {
       if (charge.of === 'stored') {
         return {
@@ -334,7 +345,10 @@ export function costDesign(
       const busy = Math.max(0, usage.busy?.[node.id] ?? 0);
       let lacking = false;
       for (const c of charges) {
-        const m = meterCost(c, node, size, rps, busy, assume);
+        const m = meterCost(c, node, size, rps, busy, {
+          ...assume,
+          ...usage.nodeAssume?.[node.id],
+        });
         if (!m) {
           lacking = true;
           continue;

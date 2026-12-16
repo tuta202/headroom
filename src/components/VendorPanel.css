@@ -106,3 +106,25 @@
   font-size: var(--fs-label);
   overflow-wrap: anywhere;
 }
+
+/* The stated figures a part's bill rests on. */
+.vp-billed {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.vp-number {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.vp-number-input {
+  width: 7em;
+  font-variant-numeric: tabular-nums;
+}
+
+.vp-unit {
+  color: var(--text-dim);
+}

@@ -207,6 +207,7 @@ import { presenceEnd, usePresence } from './components/presence';
 import { SessionHistory, syncEngine } from './history';
 import type { FaultApplier, HistoryEntry, HistorySnapshot } from './history';
 import { ShareLinkTooLargeError, decodeTopology, hasShareHash } from './share';
+import { applyCostInputs } from './content/vendors/assumptions';
 import { ID_PARAM, ShareStoreError, fetchStored, hasStoredLink } from './share/store';
 import { challengeLink, exampleParam, routedHref } from './urlRoute';
 import { handInHref, readHandIn, restoreHandIn, withoutHandIn } from './handIn';
@@ -3812,12 +3813,17 @@ export default function App() {
       // must not write over that.
       if (!sharePendingRef.current) return;
       if (result.status === 'ok') {
+        // The figures the cost was told travel with the link. They are taken
+        // on as the reader's settings and left off the design on screen, so
+        // that what is shared next is what is set now, not what arrived.
+        const { cost, ...opened } = result.topology;
+        applyCostInputs(cost);
         // A hand-in opens as the brief it attempts, with the design on the
         // brief's canvas, held so that nothing of the reader's is written
         // over. The check then runs on it here, as it would for any design
         // on a brief's canvas: nothing about the verdict came with the link.
         const link = readHandIn(window.location.search);
-        const handed = link ? restoreHandIn(link, result.topology) : null;
+        const handed = link ? restoreHandIn(link, opened) : null;
         if (handed?.ok) {
           handInRef.current = handed.challenge.id;
           handInDesignRef.current = handed.topology;
@@ -3839,16 +3845,16 @@ export default function App() {
         // not fit its brief is still a design, so it opens as one, without a
         // verdict that would be about some other brief.
         switchWorkspace(null);
-        setRps(clientRps(result.topology));
+        setRps(clientRps(opened));
         setPresetId(null);
-        installDesign(result.topology, true);
+        installDesign(opened, true);
         toastSeq.current += 1;
         // A replay opens like any shared design, at t=0 with the clock
         // running, and its faults land at the moments they were recorded.
         setToast({
           text: handed
             ? handInRefused(handed)
-            : hasReplay(result.topology)
+            : hasReplay(opened)
               ? 'Opened a replay. It plays from the start, and each fault lands at the same moment it did in the original run.'
               : 'Opened a shared design',
           id: toastSeq.current,

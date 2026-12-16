@@ -1,4 +1,10 @@
 import type { Annotation, AnnotationFont, Note, Section } from '../sim/annotations';
+import {
+  ASSUMPTION_KEYS,
+  sanitizeCostInputs,
+  type Assumptions,
+  type CostInputs,
+} from '../sim/costInputs';
 import { ANNOTATION_FONTS, SECTION_TONE_COUNT } from '../sim/annotations';
 import { sanitizeFaults } from '../sim/faults';
 import { defaultConfig } from '../sim/presets';
@@ -419,7 +425,8 @@ const SECTION_KNOWN = (1 << 6) - 1;
 /** Tail header bits: which of the optional run fields follow, in this order. */
 const TAIL_SEED = 1 << 0;
 const TAIL_FAULTS = 1 << 1;
-const TAIL_KNOWN = TAIL_SEED | TAIL_FAULTS;
+const TAIL_COST = 1 << 2;
+const TAIL_KNOWN = TAIL_SEED | TAIL_FAULTS | TAIL_COST;
 
 /**
  * Fault operations. Index is the wire value. Each injection is its own op,
@@ -697,20 +704,51 @@ export function packTopology(topology: Topology): Uint8Array<ArrayBuffer> {
 function packTail(w: Writer, topology: Topology, nodeIndex: Map<string, number>): void {
   const seed = sanitizeSeed(topology.seed);
   const faults = sanitizeFaults(topology.faults, topology);
+  const cost = sanitizeCostInputs(topology.cost, new Set(nodeIndex.keys()));
   let h = 0;
   if (seed !== undefined) h |= TAIL_SEED;
   if (faults.length > 0) h |= TAIL_FAULTS;
+  if (cost !== undefined) h |= TAIL_COST;
   if (h === 0) return;
   w.varint(h);
   if (seed !== undefined) w.varint(seed);
-  if (faults.length === 0) return;
+  if (faults.length > 0) {
+    const edgeIndex = new Map<string, number>();
+    topology.edges.forEach((e, i) => {
+      if (!edgeIndex.has(e.id)) edgeIndex.set(e.id, i);
+    });
+    w.varint(faults.length);
+    for (const f of faults) packFault(w, f, nodeIndex, edgeIndex);
+  }
+  if (cost !== undefined) packCost(w, cost, nodeIndex);
+}
 
-  const edgeIndex = new Map<string, number>();
-  topology.edges.forEach((e, i) => {
-    if (!edgeIndex.has(e.id)) edgeIndex.set(e.id, i);
+/**
+ * The stated cost figures: a presence mask and the numbers it names, for the
+ * design as a whole, then the same for each part that has its own, named by
+ * index like an edge's ends. The mask bits follow ASSUMPTION_KEYS, which is
+ * frozen like the tables above: append only.
+ */
+function packAssume(w: Writer, a: Partial<Assumptions>): void {
+  let mask = 0;
+  ASSUMPTION_KEYS.forEach((k, i) => {
+    if (a[k] !== undefined) mask |= 1 << i;
   });
-  w.varint(faults.length);
-  for (const f of faults) packFault(w, f, nodeIndex, edgeIndex);
+  w.varint(mask);
+  ASSUMPTION_KEYS.forEach((k) => {
+    const v = a[k];
+    if (v !== undefined) w.num(v);
+  });
+}
+
+function packCost(w: Writer, cost: CostInputs, nodeIndex: Map<string, number>): void {
+  packAssume(w, cost.assume ?? {});
+  const entries = Object.entries(cost.nodes ?? {}).filter(([id]) => nodeIndex.has(id));
+  w.varint(entries.length);
+  for (const [id, a] of entries) {
+    w.varint(nodeIndex.get(id)!);
+    packAssume(w, a);
+  }
 }
 
 function packFault(
@@ -977,6 +1015,7 @@ export function unpackTopology(bytes: Uint8Array): Topology | null {
       ...(annotations.length > 0 ? { annotations } : {}),
       ...(tail?.faults !== undefined ? { faults: tail.faults } : {}),
       ...(tail?.seed !== undefined ? { seed: tail.seed } : {}),
+      ...(tail?.cost !== undefined ? { cost: tail.cost } : {}),
     };
   } catch (e) {
     if (e instanceof WireError) return null;
@@ -989,11 +1028,11 @@ function unpackTail(
   r: Reader,
   nodes: readonly SimNode[],
   edges: readonly SimEdge[],
-): { seed?: number; faults?: FaultEvent[] } {
+): { seed?: number; faults?: FaultEvent[]; cost?: CostInputs } {
   const h = r.varint();
   // An empty tail is never written, so one here is not a link of ours.
   if (h === 0 || h & ~TAIL_KNOWN) throw new WireError('bad tail header');
-  const out: { seed?: number; faults?: FaultEvent[] } = {};
+  const out: { seed?: number; faults?: FaultEvent[]; cost?: CostInputs } = {};
   if (h & TAIL_SEED) {
     const seed = r.varint();
     if (seed > MAX_SEED) throw new WireError('seed out of range');
@@ -1006,6 +1045,36 @@ function unpackTail(
     for (let i = 0; i < count; i++) faults.push(unpackFault(r, nodes, edges));
     out.faults = faults;
   }
+  if (h & TAIL_COST) {
+    const assume = unpackAssume(r);
+    const count = r.varint();
+    if (count > MAX_ITEMS) throw new WireError('bad cost count');
+    const byNode: Record<string, Partial<Assumptions>> = {};
+    for (let i = 0; i < count; i++) {
+      const node = nodes[r.varint()];
+      if (!node) throw new WireError('cost names a missing node');
+      byNode[node.id] = unpackAssume(r);
+    }
+    // Through the same gate every other source passes: known keys, finite,
+    // in range, for a part the design holds.
+    const cost = sanitizeCostInputs(
+      { assume, nodes: byNode },
+      new Set(nodes.map((n) => n.id)),
+    );
+    if (!cost) throw new WireError('empty cost');
+    out.cost = cost;
+  }
+  return out;
+}
+
+function unpackAssume(r: Reader): Partial<Assumptions> {
+  const mask = r.varint();
+  if (mask < 0 || mask >= 1 << ASSUMPTION_KEYS.length)
+    throw new WireError('bad cost mask');
+  const out: Partial<Assumptions> = {};
+  ASSUMPTION_KEYS.forEach((k, i) => {
+    if (mask & (1 << i)) out[k] = r.num();
+  });
   return out;
 }
 
