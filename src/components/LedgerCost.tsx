@@ -1,9 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { SimNode, SimSnapshot } from '../sim/types';
+import type { SimEdge, SimNode, SimSnapshot } from '../sim/types';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
-import { SECONDS_PER_MONTH, formatMoney, usageOf } from '../content/vendors/cost';
+import {
+  SECONDS_PER_MONTH,
+  formatMoney,
+  internetFacing,
+  usageOf,
+} from '../content/vendors/cost';
 import { useCostState } from '../content/vendors/assumptions';
 import { priceDesign } from '../learn/capacityCost';
 
@@ -30,16 +35,19 @@ import { priceDesign } from '../learn/capacityCost';
 
 export interface LedgerCostProps {
   nodes: readonly SimNode[];
+  /** Which part answers which, for the data that leaves for the internet. */
+  edges?: readonly SimEdge[];
   snapshot: SimSnapshot | null;
 }
 
-export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
+export function LedgerCost({ nodes, edges, snapshot }: LedgerCostProps) {
   const vendor = useVendor();
   const sizes = useSizes();
 
   const inputs = useCostState();
   const assume = inputs.assume;
   const { rates: served, busy } = usageOf(nodes, snapshot?.nodes ?? {});
+  const internet = useMemo(() => internetFacing(nodes, edges), [nodes, edges]);
   // Rates change every snapshot; the parts of the figure that do not are the
   // sizes, so key on what the reader can change and the rounded rates.
   const rateKey = `${Object.values(served).join(',')}|${Object.values(busy).join(',')}`;
@@ -52,12 +60,12 @@ export function LedgerCost({ nodes, snapshot }: LedgerCostProps) {
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             served,
-            { busy, assume, nodeAssume: inputs.nodes },
+            { busy, assume, nodeAssume: inputs.nodes, internet },
           )
         : null,
     // `served` and `busy` are rebuilt every render; `rateKey` stands for them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [nodes, vendor, sizes, inputs, rateKey],
+    [nodes, vendor, sizes, inputs, internet, rateKey],
   );
 
   // Spent so far: the rate now, over the simulated time since the last

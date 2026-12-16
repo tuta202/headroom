@@ -96,8 +96,14 @@ describe('what a part is billed on, in the inspector', () => {
   });
 
   it('offers nothing for a part billed by the hour alone', () => {
-    panel('service');
+    panel('cache');
     expect(container.querySelector('.vp-billed')).toBeNull();
+  });
+
+  it('offers the request size for a part that can answer a client, for its data out', () => {
+    panel('service');
+    expect(input('Size of a request')).toBeTruthy();
+    expect(input('Data held')).toBeUndefined();
   });
 
   it('shows the shared figure as the blank, and says so to a screen reader', () => {

@@ -201,6 +201,17 @@ export interface VendorMapping {
   /** The rest of the bill: see Charge. Counted in the total. */
   charges?: readonly Charge[];
   /**
+   * What it costs to send data to the internet from this product, billed to
+   * the part that answers a client directly. Counted only for such a part, at
+   * the request size the reader has stated.
+   */
+  egress?: Pick<
+    Extract<Charge, { meter: 'perGb' }>,
+    'label' | 'note' | 'pricedOn' | 'source'
+  > & {
+    perGb: number;
+  };
+  /**
    * Another kind whose `sizes` this one sells, for a product that is the same
    * hardware in a different role: an AWS worker is an EC2 instance, exactly
    * like a service. Pointing at the list instead of copying it keeps the two

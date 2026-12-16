@@ -69,11 +69,18 @@ zone and zone b carries everything:
   bucket's storage and its GET and PUT requests, load balancer capacity units, Pub/Sub). Rates
   are each vendor's own, read from the AWS Price List API, the Azure Retail Prices API and Google's
   pricing pages (dates in the data files), first tier, before free tiers. The simulator does not
-  model how big a request is or how much a store holds, so **Settings has three assumptions**
-  (request size, data per store, share of reads), with defaults you can see; a figure that rests
-  on one is marked `~` and the total says "about". What is still not priced is listed as not
-  counted, never guessed: for example Google Cloud Storage and CDN, Azure Front Door and Cosmos
-  DB request units, MediaConvert, OpenSearch, and traffic between parts or out to the internet.
+  model how big a request is or how much a store holds, so **Settings has four assumptions**
+  (request size, data per store, share of reads, length of a media job), with defaults you can see; a figure that rests
+  on one is marked `~` and the total says "about". A part can have its own request size, data
+  held, share of reads and job length in the inspector, and the figures travel in the share link.
+  Cloud Run and Azure Functions are billed for the time any request on an instance runs, not for
+  each one (80 and 100 requests an instance, the documented defaults). Also priced: OpenSearch
+  by the instance hour, MediaConvert and Transcoder by the minute, Cloud Storage and CDN, Azure
+  Front Door and Cosmos DB, and the data a part sends to the internet, billed to the part a
+  client connects to. The per-1,000-rps figures in the capacity report price the design at the
+  load it can take. What is still not priced is listed as not counted, never guessed: for
+  example the several operations a queued message takes (counted as one, a floor), cache fill, traffic
+  between parts and between zones, backups, and anything on a provider this does not cover.
 - **CloudWatch names.** In AWS mode the inspector lists the monitoring names AWS documents for a
   component (`Throttles`, `ApproximateAgeOfOldestMessage`, `HealthyHostCount` and so on) beside the
   reading the simulator shows, and says where the two differ. Names are only given for products

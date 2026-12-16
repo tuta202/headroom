@@ -204,6 +204,7 @@ describe('the rest of the bill', () => {
         'region',
         'shard',
         'streambroker',
+        'transcoder',
       ].sort(),
     );
   });
@@ -239,5 +240,30 @@ describe('the rest of the bill', () => {
   it('offers function memory sizes and a default among them', () => {
     const lambda = AWS.kinds.lambda!;
     expect(lambda.sizes?.map((s) => s.name)).toContain(lambda.defaultSize);
+  });
+});
+
+describe('the bill beyond the hours, for the products that were unpriced', () => {
+  it('prices OpenSearch by the instance hour, from a default size among the choices', () => {
+    const m = AWS.kinds.searchindex!;
+    expect(m.sizes?.map((x) => x.name)).toContain(m.defaultSize);
+    expect(m.sizes?.every((x) => typeof x.pricePerHour === 'number')).toBe(true);
+    expect(m.sizes?.find((x) => x.name === 'r6g.large.search')).toMatchObject({
+      vcpu: 2,
+      memory: 16,
+      pricePerHour: 0.167,
+    });
+  });
+
+  it('prices MediaConvert by the minute, and internet transfer by the gigabyte', () => {
+    expect(AWS.kinds.transcoder?.charges?.[0]).toMatchObject({
+      meter: 'perMinute',
+      perMinute: 0.015,
+    });
+    for (const k of ['service', 'lb', 'apigateway'] as const) {
+      expect(AWS.kinds[k]?.egress).toMatchObject({ perGb: 0.09 });
+    }
+    // CloudFront has its own transfer price, so it carries no second one.
+    expect(AWS.kinds.cdn?.egress).toBeUndefined();
   });
 });

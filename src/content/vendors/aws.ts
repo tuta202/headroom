@@ -200,6 +200,9 @@ const CHARGES_SRC = {
   kinesis: ['2026-12-10', priceList('AmazonKinesis')],
   dynamodb: ['2026-12-10', priceList('AmazonDynamoDB')],
   waf: ['2026-12-03', priceList('awswaf')],
+  es: ['2026-12-10', priceList('AmazonES')],
+  mediaconvert: ['2026-12-11', priceList('AWSElementalMediaConvert')],
+  datatransfer: ['2026-12-10', priceList('AWSDataTransfer')],
   route53: [
     '2026-12-10',
     'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/current/index.json',
@@ -223,6 +226,12 @@ export const AWS: Vendor = {
     lb: {
       product: 'Elastic Load Balancing (Application Load Balancer)',
       short: 'Application Load Balancer',
+      egress: {
+        label: 'Data transfer out to the internet',
+        perGb: 0.09,
+        note: 'The first 10 TB a month from US East; the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at('datatransfer'),
+      },
       charges: [
         {
           meter: 'hour',
@@ -291,6 +300,12 @@ export const AWS: Vendor = {
     service: {
       product: 'Amazon EC2',
       short: 'EC2',
+      egress: {
+        label: 'Data transfer out to the internet',
+        perGb: 0.09,
+        note: 'The first 10 TB a month from US East; the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at('datatransfer'),
+      },
       alsoSold: [
         {
           product: 'Amazon ECS, Amazon EKS and AWS Fargate',
@@ -668,6 +683,81 @@ export const AWS: Vendor = {
     searchindex: {
       product: 'Amazon OpenSearch Service',
       short: 'OpenSearch Service',
+      defaultSize: 'r6g.large.search',
+      sizes: [
+        {
+          name: 't3.medium.search',
+          vcpu: 2,
+          memory: 4,
+          memoryUnit: 'GiB',
+          pricePerHour: 0.073,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+        {
+          name: 'm6g.large.search',
+          vcpu: 2,
+          memory: 8,
+          memoryUnit: 'GiB',
+          pricePerHour: 0.128,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+        {
+          name: 'm6g.xlarge.search',
+          vcpu: 4,
+          memory: 16,
+          memoryUnit: 'GiB',
+          pricePerHour: 0.256,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+        {
+          name: 'm6g.2xlarge.search',
+          vcpu: 8,
+          memory: 32,
+          memoryUnit: 'GiB',
+          pricePerHour: 0.511,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+        {
+          name: 'r6g.large.search',
+          vcpu: 2,
+          memory: 16,
+          memoryUnit: 'GiB',
+          pricePerHour: 0.167,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+        {
+          name: 'r6g.xlarge.search',
+          vcpu: 4,
+          memory: 32,
+          memoryUnit: 'GiB',
+          pricePerHour: 0.335,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+        {
+          name: 'r6g.2xlarge.search',
+          vcpu: 8,
+          memory: 64,
+          memoryUnit: 'GiB',
+          pricePerHour: 0.669,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+        {
+          name: 'r6g.4xlarge.search',
+          vcpu: 16,
+          memory: 128,
+          memoryUnit: 'GiB',
+          pricePerHour: 1.339,
+          pricedOn: '2026-12-10',
+          source: priceList('AmazonES'),
+        },
+      ],
     },
 
     timeseriesdb: {
@@ -771,6 +861,12 @@ export const AWS: Vendor = {
     apigateway: {
       product: 'Amazon API Gateway',
       short: 'API Gateway',
+      egress: {
+        label: 'Data transfer out to the internet',
+        perGb: 0.09,
+        note: 'The first 10 TB a month from US East; the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at('datatransfer'),
+      },
       requests: {
         perMillion: 1.0,
         unit: 'requests',
@@ -1033,6 +1129,15 @@ export const AWS: Vendor = {
     transcoder: {
       product: 'AWS Elemental MediaConvert',
       short: 'MediaConvert',
+      charges: [
+        {
+          meter: 'perMinute',
+          label: 'Minutes transcoded',
+          perMinute: 0.015,
+          note: 'Basic tier, HD, AVC/H.264, up to 30 fps, single pass. Other codecs, frame rates and the Pro tier cost more, and a minute is of output.',
+          ...at('mediaconvert'),
+        },
+      ],
       note: 'The file-based transcoder, which is the batch "convert this upload" job. MediaLive is the live-stream counterpart. Elastic Transcoder is the previous generation.',
     },
   },

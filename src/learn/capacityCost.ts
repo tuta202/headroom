@@ -74,6 +74,7 @@ export function priceDesign(
     busy?: Readonly<Record<string, number>>;
     assume?: Readonly<Assumptions>;
     nodeAssume?: Readonly<Record<string, Partial<Assumptions> | undefined>>;
+    internet?: ReadonlySet<string>;
   } = {},
 ): PricedDesign {
   const estimated: PricedDesign['estimated'] = [];

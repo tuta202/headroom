@@ -121,6 +121,12 @@ export const GCP: Vendor = {
 
     lb: {
       product: 'Cloud Load Balancing',
+      egress: {
+        label: 'Internet data transfer out',
+        perGb: 0.12,
+        note: 'Premium Tier to North America, 1 to 1,024 GiB a month, from Iowa (us-central1); the first GiB is free and not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at(NETWORK_PRICING),
+      },
       charges: [
         {
           meter: 'hour',
@@ -165,6 +171,12 @@ export const GCP: Vendor = {
 
     service: {
       product: 'Compute Engine',
+      egress: {
+        label: 'Internet data transfer out',
+        perGb: 0.12,
+        note: 'Premium Tier to North America, 1 to 1,024 GiB a month, from Iowa (us-central1); the first GiB is free and not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at(NETWORK_PRICING),
+      },
       alsoSold: [
         {
           product: 'Cloud Run',
@@ -457,10 +469,56 @@ export const GCP: Vendor = {
 
     cdn: {
       product: 'Cloud CDN',
+      charges: [
+        {
+          meter: 'perGb',
+          of: 'served',
+          label: 'Cache data transfer out',
+          perGb: 0.08,
+          note: 'To North America, the first 10 TiB a month. Cache fill, the data pulled from the origin, is not counted.',
+          ...at('https://cloud.google.com/cdn/pricing'),
+        },
+        {
+          meter: 'perMillion',
+          label: 'Cache lookup requests',
+          perMillion: 0.75,
+          unit: 'lookups',
+          note: '$0.0075 per 10,000 GET and HEAD requests.',
+          ...at('https://cloud.google.com/cdn/pricing'),
+        },
+      ],
     },
 
     objectstore: {
       product: 'Cloud Storage',
+      charges: [
+        {
+          meter: 'perGb',
+          of: 'stored',
+          label: 'Storage',
+          perGb: 0.02,
+          note: 'Standard storage in a single region, Iowa (us-central1).',
+          ...at('https://cloud.google.com/storage/pricing'),
+        },
+        {
+          meter: 'perMillion',
+          share: 'reads',
+          label: 'Class B operations',
+          perMillion: 0.4,
+          unit: 'reads',
+          note: '$0.0004 per 1,000, flat namespace.',
+          ...at('https://cloud.google.com/storage/pricing'),
+        },
+        {
+          meter: 'perMillion',
+          share: 'writes',
+          label: 'Class A operations',
+          perMillion: 5,
+          unit: 'writes',
+          note: '$0.005 per 1,000, flat namespace.',
+          ...at('https://cloud.google.com/storage/pricing'),
+        },
+      ],
     },
 
     coldstorage: {
@@ -561,6 +619,12 @@ export const GCP: Vendor = {
 
     apigateway: {
       product: 'API Gateway',
+      egress: {
+        label: 'Internet data transfer out',
+        perGb: 0.12,
+        note: 'Premium Tier to North America, 1 to 1,024 GiB a month, from Iowa (us-central1); the first GiB is free and not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at(NETWORK_PRICING),
+      },
       charges: [
         {
           meter: 'perMillion',
@@ -671,6 +735,15 @@ export const GCP: Vendor = {
 
     transcoder: {
       product: 'Transcoder API',
+      charges: [
+        {
+          meter: 'perMinute',
+          label: 'Minutes transcoded',
+          perMinute: 0.03,
+          note: 'HD, 1280x720 to 1920x1080, on demand. SD is $0.015 and UHD $0.06 a minute.',
+          ...at('https://cloud.google.com/transcoder/pricing'),
+        },
+      ],
       // Sizing is not a choice here: the API bills by output minute and
       // exposes no machine to pick, so there are no sizes to list.
     },

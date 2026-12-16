@@ -3,7 +3,7 @@ import { AWS } from './aws';
 import { AZURE } from './azure';
 import { GCP } from './gcp';
 import { DEFAULT_ASSUMPTIONS } from './assumptions';
-import { SECONDS_PER_MONTH, costDesign, usageOf } from './cost';
+import { SECONDS_PER_MONTH, costDesign, internetFacing, usageOf } from './cost';
 import { sizesFor } from './lookup';
 import { defaultConfig } from '../../sim/presets';
 import type { NodeKind, SimNode } from '../../sim/types';
@@ -285,6 +285,152 @@ describe('figures for one part', () => {
     expect(cost.meters.find((m) => m.charge === 'Storage')!.perMonth).toBeCloseTo(
       100 * 0.023,
       6,
+    );
+  });
+});
+
+describe('internet transfer', () => {
+  const edge = (kind: NodeKind, id: string): SimNode => ({ ...node(kind), id });
+
+  it('finds the parts a client connects to, and no others', () => {
+    const nodes = [edge('client', 'c'), edge('lb', 'lb'), edge('service', 'app')];
+    const found = internetFacing(nodes, [
+      { from: 'c', to: 'lb' },
+      { from: 'lb', to: 'app' },
+    ]);
+    expect([...found]).toEqual(['lb']);
+    expect(internetFacing(nodes, undefined).size).toBe(0);
+  });
+
+  it('bills the data a client-facing part sends, at the assumed request size', () => {
+    const lb = edge('lb', 'lb');
+    const app = edge('service', 'app');
+    const cost = costDesign(
+      [lb, app],
+      AWS,
+      none,
+      { lb: 100, app: 100 },
+      {
+        assume: { ...DEFAULT_ASSUMPTIONS, payloadKb: 100 },
+        internet: new Set(['lb']),
+      },
+    );
+    const out = cost.meters.filter(
+      (m) => m.charge === 'Data transfer out to the internet',
+    );
+    expect(out.map((m) => m.nodeId)).toEqual(['lb']);
+    const gb = (100 * 100 * SECONDS_PER_MONTH) / 1_048_576;
+    expect(out[0]!.perMonth).toBeCloseTo(gb * 0.09, 2);
+    expect(out[0]!.assumed).toBe(true);
+  });
+
+  it('bills nothing for it when no part is known to face a client', () => {
+    const cost = costDesign([edge('lb', 'lb')], AWS, none, { lb: 100 });
+    expect(cost.meters.some((m) => m.charge.includes('internet'))).toBe(false);
+  });
+
+  it('does not charge twice where the part has its own transfer price', () => {
+    const cdn = edge('cdn', 'cdn');
+    const cost = costDesign(
+      [cdn],
+      AWS,
+      none,
+      { cdn: 100 },
+      { internet: new Set(['cdn']) },
+    );
+    expect(cost.meters.filter((m) => m.charge.includes('transfer'))).toHaveLength(1);
+  });
+
+  it('prices each cloud at its own rate', () => {
+    const rate = (v: typeof AWS, kind: NodeKind) =>
+      costDesign(
+        [edge(kind, 'n')],
+        v,
+        none,
+        { n: 100 },
+        {
+          assume: { ...DEFAULT_ASSUMPTIONS, payloadKb: 1_048_576 / 100 },
+          internet: new Set(['n']),
+        },
+      ).meters.find(
+        (m) => m.charge.includes('Internet') || m.charge.includes('internet'),
+      )!.perMonth / SECONDS_PER_MONTH;
+    // 1 GB a second makes the monthly figure the rate times seconds in a month.
+    expect(rate(AWS, 'lb')).toBeCloseTo(0.09, 4);
+    expect(rate(GCP, 'lb')).toBeCloseTo(0.12, 4);
+    expect(rate(AZURE, 'lb')).toBeCloseTo(0.087, 4);
+  });
+});
+
+describe('media and search, the products left unpriced', () => {
+  it('bills a transcoder by the minute of media, for the job length assumed', () => {
+    const t = { ...node('transcoder'), id: 't' };
+    const cost = costDesign(
+      [t],
+      AWS,
+      none,
+      { t: 2 },
+      {
+        assume: { ...DEFAULT_ASSUMPTIONS, jobMinutes: 10 },
+      },
+    );
+    // 2 jobs a second of 10 minutes each: 20 minutes a second.
+    expect(cost.meters[0]!.perMonth).toBeCloseTo(20 * 0.015 * SECONDS_PER_MONTH, 1);
+    expect(cost.meters[0]!.assumed).toBe(true);
+    const gcp = costDesign(
+      [t],
+      GCP,
+      none,
+      { t: 2 },
+      { assume: { ...DEFAULT_ASSUMPTIONS, jobMinutes: 10 } },
+    );
+    expect(gcp.meters[0]!.perMonth).toBeCloseTo(20 * 0.03 * SECONDS_PER_MONTH, 1);
+  });
+
+  it('prices a search cluster by the hour at the default size, by the fleet', () => {
+    const s = { ...node('searchindex', { instances: 3 }), id: 's' };
+    const cost = costDesign([s], AWS, none, {});
+    expect(cost.nodes[0]).toMatchObject({ sizeName: 'r6g.large.search', fleet: 3 });
+    expect(cost.perMonth).toBeCloseTo(3 * 0.167 * 730, 2);
+    expect(cost.unpriced).toEqual([]);
+  });
+
+  it('prices Cosmos DB reads by the 10 KB and a write as a floor', () => {
+    const t = { ...node('shard'), id: 't' };
+    const at = (payloadKb: number) =>
+      costDesign(
+        [t],
+        AZURE,
+        none,
+        { t: 100 },
+        {
+          assume: { ...DEFAULT_ASSUMPTIONS, payloadKb, readShare: 1 },
+        },
+      ).meters.find((m) => m.charge === 'Read request units')!.perMonth;
+    const perUnit = 100 * 0.25 * (SECONDS_PER_MONTH / 1e6);
+    expect(at(1)).toBeCloseTo(perUnit * 1, 4);
+    expect(at(100)).toBeCloseTo(perUnit * 10, 4);
+  });
+
+  it('prices Front Door and Cloud Storage and CDN', () => {
+    const cdn = costDesign([{ ...node('cdn'), id: 'c' }], AZURE, none, { c: 0 });
+    expect(cdn.meters.find((m) => m.charge === 'Base fee')!.perMonth).toBe(35);
+    const bucket = costDesign(
+      [{ ...node('objectstore'), id: 'b' }],
+      GCP,
+      none,
+      { b: 0 },
+      {
+        assume: { ...DEFAULT_ASSUMPTIONS, storedGb: 500 },
+      },
+    );
+    expect(bucket.meters.find((m) => m.charge === 'Storage')!.perMonth).toBeCloseTo(
+      10,
+      6,
+    );
+    const gcpCdn = costDesign([{ ...node('cdn'), id: 'c' }], GCP, none, { c: 100 });
+    expect(gcpCdn.meters.map((m) => m.charge)).toEqual(
+      expect.arrayContaining(['Cache data transfer out', 'Cache lookup requests']),
     );
   });
 });

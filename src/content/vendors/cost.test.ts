@@ -11,7 +11,6 @@ import {
   perMonthAt,
 } from './cost';
 import { AWS } from './aws';
-import { AZURE } from './azure';
 import { GCP } from './gcp';
 import { sizesFor } from './lookup';
 import type { VendorSize } from './types';
@@ -238,10 +237,28 @@ describe('per-request charges', () => {
   });
 
   it('lists a part whose billed unit is not modelled, without adding to the total', () => {
-    const cost = costDesign([table], AZURE, none, { t: 500 });
+    // No price list has one left; the machinery stays for the next product that
+    // bills in a unit the simulator cannot count.
+    const vendor = {
+      ...AWS,
+      kinds: {
+        ...AWS.kinds,
+        shard: {
+          product: 'A table',
+          requests: {
+            perMillion: null,
+            unit: 'units',
+            note: 'Billed by a unit the simulator has no way to count, so no figure.',
+            pricedOn: '2026-12-16',
+            source: 'https://example.invalid/prices',
+          },
+        },
+      },
+    };
+    const cost = costDesign([table], vendor, none, { t: 500 });
     expect(cost.requests).toEqual([]);
     expect(cost.notCounted).toHaveLength(1);
-    expect(cost.notCounted[0]?.note).toContain('request unit');
+    expect(cost.notCounted[0]?.note).toContain('no figure');
     expect(cost.perMonth).toBe(0);
     expect(cost.unpriced).toEqual([]);
   });

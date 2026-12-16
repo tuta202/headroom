@@ -9,7 +9,12 @@ import type { CapacityFromWorker, CapacityToWorker } from '../capacity.worker';
 import { setPreference } from '../content/preferences';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
-import { COST_NOTE, COST_NOTE_WITH_METERS, formatMoney } from '../content/vendors/cost';
+import {
+  COST_NOTE,
+  COST_NOTE_WITH_METERS,
+  formatMoney,
+  internetFacing,
+} from '../content/vendors/cost';
 import {
   DEFAULT_SLO,
   capacityReport,
@@ -328,7 +333,12 @@ function Result({
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             report.servedAtOffered,
-            { busy: report.busyAtOffered, assume, nodeAssume: inputs.nodes },
+            {
+              busy: report.busyAtOffered,
+              assume,
+              nodeAssume: inputs.nodes,
+              internet: internetFacing(design.nodes, design.edges),
+            },
           )
         : null,
     [design, vendor, sizes, report, inputs],
@@ -345,7 +355,12 @@ function Result({
             vendor,
             (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
             usage.rates,
-            { busy: usage.busy, assume, nodeAssume: inputs.nodes },
+            {
+              busy: usage.busy,
+              assume,
+              nodeAssume: inputs.nodes,
+              internet: internetFacing(design.nodes, design.edges),
+            },
           )
         : undefined;
     const weakest = weakestZone(report);

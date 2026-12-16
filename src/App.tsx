@@ -6162,6 +6162,7 @@ export default function App() {
                 snapshot={snapshot}
                 nodeNames={nodeNames}
                 nodes={topology.nodes}
+                edges={topology.edges}
                 routes={routes}
                 pin={pinned}
                 rps={offeredRps}

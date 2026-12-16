@@ -73,9 +73,6 @@ const REDIS_METRICS_DOC =
 const FUNCTIONS_METRICS_DOC =
   'https://learn.microsoft.com/en-us/azure/azure-functions/monitor-functions-reference';
 
-/** The day the Cosmos DB billing basis was read; no rate is stored. */
-const BILLING_READ_ON = '2026-12-15';
-
 /**
  * The bill lines beyond a VM or database size, read from the Azure Retail
  * Prices API on the date below, East US, US dollars, the first tier, free
@@ -95,6 +92,12 @@ const SRC_SERVICE_BUS = "serviceName eq 'Service Bus' and armRegionName eq 'east
 const SRC_EVENT_HUBS = "serviceName eq 'Event Hubs' and armRegionName eq 'eastus'";
 const SRC_BLOB =
   "serviceName eq 'Storage' and armRegionName eq 'eastus' and skuName eq 'Hot LRS'";
+const SRC_FRONT_DOOR =
+  "serviceName eq 'Azure Front Door Service' and priceType eq 'Consumption' and skuName eq 'Standard'";
+const SRC_COSMOS =
+  "serviceName eq 'Azure Cosmos DB' and armRegionName eq 'eastus' and priceType eq 'Consumption'";
+const SRC_BANDWIDTH =
+  "serviceName eq 'Bandwidth' and armRegionName eq 'eastus' and priceType eq 'Consumption'";
 const SERVICE_BUS_CHARGES = [
   {
     meter: 'hour',
@@ -127,6 +130,12 @@ export const AZURE: Vendor = {
     lb: {
       product: 'Azure Load Balancer',
       short: 'Load Balancer',
+      egress: {
+        label: 'Internet data transfer out',
+        perGb: 0.087,
+        note: 'Standard data transfer out on the Microsoft global network, from East US, after the first 100 GB a month, which is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at(SRC_BANDWIDTH),
+      },
       charges: [
         {
           meter: 'hour',
@@ -177,6 +186,12 @@ export const AZURE: Vendor = {
     service: {
       product: 'Azure Virtual Machines',
       short: 'Virtual Machines',
+      egress: {
+        label: 'Internet data transfer out',
+        perGb: 0.087,
+        note: 'Standard data transfer out on the Microsoft global network, from East US, after the first 100 GB a month, which is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        ...at(SRC_BANDWIDTH),
+      },
       note: 'Virtual Machines is the size-and-price story a student can reason about. App Service and Container Apps run the same code with the machine hidden, which deploys more easily but hides the capacity number.',
       sizes: [
         {
@@ -432,6 +447,31 @@ export const AZURE: Vendor = {
 
     cdn: {
       product: 'Azure Front Door',
+      charges: [
+        {
+          meter: 'month',
+          label: 'Base fee',
+          perMonth: 35,
+          note: 'Front Door Standard.',
+          ...at(SRC_FRONT_DOOR),
+        },
+        {
+          meter: 'perGb',
+          of: 'served',
+          label: 'Data transfer out',
+          perGb: 0.0825,
+          note: 'Zone 1, which includes North America and Europe; the first 10 TB a month.',
+          ...at(SRC_FRONT_DOOR),
+        },
+        {
+          meter: 'perMillion',
+          label: 'Requests',
+          perMillion: 0.9,
+          unit: 'requests',
+          note: 'Zone 1, $0.009 per 10,000.',
+          ...at(SRC_FRONT_DOOR),
+        },
+      ],
       note: 'Azure CDN Standard from Microsoft was folded into Front Door, so one product is both the global load balancer and the CDN.',
     },
 
@@ -606,14 +646,34 @@ export const AZURE: Vendor = {
 
     shard: {
       product: 'Azure Cosmos DB physical partition',
-      requests: {
-        perMillion: null,
-        unit: 'request units',
-        note: 'Cosmos DB bills in request units, provisioned or autoscaled, and a request over the rate is refused with a 429. The simulator has no request unit, so no figure is added.',
-        pricedOn: BILLING_READ_ON,
-        source:
-          'https://learn.microsoft.com/en-us/azure/cosmos-db/troubleshoot-request-rate-too-large',
-      },
+      charges: [
+        {
+          meter: 'perMillion',
+          share: 'reads',
+          label: 'Read request units',
+          perMillion: 0.25,
+          unit: 'read units',
+          unitKb: 10,
+          note: 'Serverless, $0.25 per million request units. A point read costs 1 unit for a 1 KB item and 10 for a 100 KB one, which this counts as one unit for each 10 KB, at least one.',
+          ...at(SRC_COSMOS),
+        },
+        {
+          meter: 'perMillion',
+          share: 'writes',
+          label: 'Write request units',
+          perMillion: 1.375,
+          unit: 'writes of 1 KB',
+          note: 'Serverless, $0.25 per million request units at about 5.5 for inserting a 1 KB item without indexing. This is a floor: a larger item, default indexing and a replace (twice an insert) all cost more.',
+          ...at(SRC_COSMOS),
+        },
+        {
+          meter: 'perGb',
+          of: 'stored',
+          label: 'Storage',
+          perGb: 0.25,
+          ...at(SRC_COSMOS),
+        },
+      ],
       short: 'Cosmos DB partition',
       note: 'Azure has no sharding product. Cosmos DB shards for you once you pick a partition key. For Azure SQL Database, sharding is something you build, with Elastic Database tools as a helper library.',
     },

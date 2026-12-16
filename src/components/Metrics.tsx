@@ -5,6 +5,7 @@ import type {
   HistoryPoint,
   RoutePoint,
   RouteStats,
+  SimEdge,
   SimNode,
   SimSnapshot,
 } from '../sim/types';
@@ -1601,6 +1602,8 @@ export interface MetricsProps {
   snapshot: SimSnapshot;
   /** The design being costed. Absent means nothing to price. */
   nodes?: readonly SimNode[];
+  /** The connections, for the data that leaves for the internet. */
+  edges?: readonly SimEdge[];
   /** Node id to display name, for the trace panel. */
   nodeNames?: Record<string, string>;
   /**
@@ -1646,6 +1649,7 @@ export function Metrics({
   snapshot,
   nodeNames,
   nodes,
+  edges,
   routes,
   idle,
   pin = null,
@@ -1857,7 +1861,7 @@ export function Metrics({
         idleText={idle ? IDLE_TEXT[idle] : undefined}
       />
       {/* Renders nothing on generic, where there are no prices to show. */}
-      <Cost nodes={nodes ?? []} rates={requestRates} busy={busyRates} />
+      <Cost nodes={nodes ?? []} edges={edges} rates={requestRates} busy={busyRates} />
     </div>
   );
 }

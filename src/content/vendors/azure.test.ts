@@ -69,9 +69,22 @@ describe('monitoring names', () => {
 });
 
 describe('billing', () => {
-  it('adds no figure for Cosmos DB, which bills in request units the simulator lacks', () => {
-    const r = AZURE.kinds.shard?.requests;
-    expect(r?.perMillion).toBeNull();
-    expect(r?.note).toContain('no figure');
+  it('prices Cosmos DB by request unit, reads at the two points Microsoft documents', () => {
+    expect(AZURE.kinds.shard?.requests).toBeUndefined();
+    const read = AZURE.kinds.shard?.charges?.find(
+      (c) => c.label === 'Read request units',
+    );
+    // A point read is 1 unit at 1 KB and 10 at 100 KB: one unit for each 10 KB, at least one.
+    expect(read).toMatchObject({ meter: 'perMillion', perMillion: 0.25, unitKb: 10 });
+    const write = AZURE.kinds.shard?.charges?.find(
+      (c) => c.label === 'Write request units',
+    );
+    expect(write).toMatchObject({ perMillion: 0.25 * 5.5 });
+    expect(write?.note).toContain('floor');
+  });
+
+  it('prices Front Door by a base fee, data out and requests', () => {
+    const m = AZURE.kinds.cdn?.charges?.map((c) => c.meter).sort();
+    expect(m).toEqual(['month', 'perGb', 'perMillion']);
   });
 });

@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import type { SimNode } from '../sim/types';
+import type { SimEdge, SimNode } from '../sim/types';
 import { useVendor } from '../content/vendors/useVendor';
 import { sizeKey, useSizes } from '../content/vendors/sizing';
 import { defaultSizeFor, sizesFor } from '../content/vendors/lookup';
@@ -11,6 +11,7 @@ import {
   REQUEST_COST_NOTE,
   costDesign,
   formatMoney,
+  internetFacing,
 } from '../content/vendors/cost';
 import './Cost.css';
 
@@ -29,6 +30,8 @@ import './Cost.css';
 
 export interface CostProps {
   nodes: readonly SimNode[];
+  /** Which part answers which, for the data that leaves for the internet. */
+  edges?: readonly SimEdge[];
   /**
    * Requests a second each node is completing now, by id, for the components
    * billed per request. Omitted, only the hourly ones are priced.
@@ -46,7 +49,7 @@ function formatRate(perSecond: number, unit: string): string {
   return `${n.toLocaleString('en-US')} ${unit}/s`;
 }
 
-export const Cost = memo(function Cost({ nodes, rates, busy }: CostProps) {
+export const Cost = memo(function Cost({ nodes, edges, rates, busy }: CostProps) {
   const vendor = useVendor();
   const sizes = useSizes();
   const inputs = useCostState();
@@ -64,9 +67,14 @@ export const Cost = memo(function Cost({ nodes, rates, busy }: CostProps) {
           return sizesFor(node.kind, vendor).find((s) => s.name === name) ?? null;
         },
         rates,
-        { busy, assume, nodeAssume: inputs.nodes },
+        {
+          busy,
+          assume,
+          nodeAssume: inputs.nodes,
+          internet: internetFacing(nodes, edges),
+        },
       ),
-    [nodes, vendor, sizes, rates, busy, assume, inputs.nodes],
+    [nodes, edges, vendor, sizes, rates, busy, assume, inputs.nodes],
   );
 
   if (!vendor) return null;

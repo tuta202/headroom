@@ -129,6 +129,14 @@ export function VendorPanel({ nodeId, kind, config, onChange }: VendorPanelProps
 
   if (!vendor || !mapping) return null;
 
+  // What its bill reads, including the data it sends to the internet when it
+  // is the part that answers a client.
+  const billed: readonly Charge[] = [
+    ...(mapping.charges ?? []),
+    ...(mapping.egress
+      ? [{ meter: 'perGb' as const, of: 'served' as const, ...mapping.egress }]
+      : []),
+  ];
   const sizes = sizesFor(kind, vendor);
   const sizeable = isSizedKind(kind) && sizes.length > 0;
 
@@ -167,9 +175,7 @@ export function VendorPanel({ nodeId, kind, config, onChange }: VendorPanelProps
         </div>
       )}
 
-      {mapping.charges && mapping.charges.length > 0 && (
-        <BilledOn nodeId={nodeId} charges={mapping.charges} />
-      )}
+      {billed.length > 0 && <BilledOn nodeId={nodeId} charges={billed} />}
 
       {sizes.length > 0 && (
         <>

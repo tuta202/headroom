@@ -133,6 +133,11 @@ export interface Usage {
   busy?: Readonly<Record<string, number>>;
   /** What the reader has said about sizes and data, which the engine lacks. */
   assume?: Readonly<Assumptions>;
+  /**
+   * Parts that answer a client directly, by node id: the ones whose data to
+   * the internet is billed. See internetFacing.
+   */
+  internet?: ReadonlySet<string>;
   /** Where a part differs from that, by node id. */
   nodeAssume?: Readonly<Record<string, Partial<Assumptions> | undefined>>;
 }
@@ -179,6 +184,21 @@ export function usageOf(
     busy[n.id] = Math.round(Math.max(0, running) * 100) / 100;
   }
   return { rates, busy };
+}
+
+/**
+ * The parts that answer a client directly: those a client has a connection
+ * to. What they send back leaves for the internet, which clouds bill by the
+ * gigabyte; a part further in sends to another part of the design instead.
+ */
+export function internetFacing(
+  nodes: readonly SimNode[],
+  edges: readonly { from: string; to: string }[] | undefined,
+): Set<string> {
+  const clients = new Set(nodes.filter((n) => n.kind === 'client').map((n) => n.id));
+  const out = new Set<string>();
+  for (const e of edges ?? []) if (clients.has(e.from)) out.add(e.to);
+  return out;
 }
 
 /** KB in a GB. Bills count a GB as 2^30 bytes. */
@@ -336,7 +356,14 @@ export function costDesign(
   }
 
   for (const node of nodes) {
-    const charges = vendor.kinds[node.kind]?.charges;
+    const egress = vendor.kinds[node.kind]?.egress;
+    const charges: readonly Charge[] | undefined =
+      egress && usage.internet?.has(node.id)
+        ? [
+            ...(vendor.kinds[node.kind]?.charges ?? []),
+            { meter: 'perGb', of: 'served', ...egress },
+          ]
+        : vendor.kinds[node.kind]?.charges;
     if (charges?.length) {
       // A function billed by running time starts at the vendor's own default
       // size when none has been chosen.
@@ -376,7 +403,9 @@ export function costDesign(
       }
       continue;
     }
-    const size = sizeOf(node);
+    // A product with a starting size (a search cluster, a function) is priced at
+    // it until one is chosen, and listed as an estimate by the caller.
+    const size = sizeOf(node) ?? defaultSizeFor(node.kind, vendor);
     if (!size || typeof size.pricePerHour !== 'number') {
       // A client is not a thing you rent, so it is not "unpriced" in the
       // sense of missing data. Only components the vendor actually sells

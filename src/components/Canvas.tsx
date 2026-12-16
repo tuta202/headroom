@@ -7944,7 +7944,11 @@ export default function Canvas({
             {topology.edges.length}{' '}
             {topology.edges.length === 1 ? 'connection' : 'connections'}
           </span>
-          <LedgerCost nodes={topology.nodes} snapshot={snapshot} />
+          <LedgerCost
+            nodes={topology.nodes}
+            edges={topology.edges}
+            snapshot={snapshot}
+          />
           {/* Named, so a bare "3.4s" in the corner reads as the run's own
               clock rather than as some request's latency. */}
           <span className="cv-ledger-clock">
