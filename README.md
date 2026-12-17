@@ -60,6 +60,18 @@ zone and zone b carries everything:
   while the table is a quarter busy, and 60 clears it. `A canary release on AWS` weights 95 requests to the current version
   and 5 to the new one: a glitching new version fails about 2.5 in 100, against 49 in 100 if it had
   taken all the traffic.
+- **Slow, not only dead.** The capacity report also plays a database, cache or store at the end of a
+  path three times slower, which is how most outages start, and says what it still carries. If a
+  client's traffic follows a daily cycle or a spike, it says what the pattern peaks at and
+  whether the design carries the peak, and what a month costs at the average of the cycle.
+- **The challenge of the week.** Everyone gets the same brief in the same week, worked out from the
+  week's own name with no server: a load to carry, a zone to survive, sometimes a slow dependency,
+  and a budget. A score out of 100 comes from the capacity report, with a line to paste next to
+  someone else's. The brief asks for a design you build: no shipped example is made to earn full
+  marks every week.
+- **Checked against the maths.** On one tier the simulation agrees with the queueing results (M/M/c,
+  and M/D/c by approximation) to within a few percent, and a test holds it there:
+  [docs/calibration.md](docs/calibration.md). The capacity report lists what the model leaves out.
 - **What it costs, beyond the hours.** With a cloud chosen, the cost covers every way the three
   clouds bill, not only instance hours: a flat rate a request (Lambda requests, API Gateway, SQS,
   SNS), running time (Lambda GB-seconds, Cloud Run vCPU and memory seconds, Azure Functions
@@ -155,8 +167,8 @@ npm run build
   A consumer slower than the queue's timeout is redelivered, which is the visibility timeout
   failure; that is a measured behaviour of the existing retry queue, not a separate setting.
 - Database failover is a switch with a configurable gap, not a replication protocol.
-- The limit is for steady load at one seed, not for bursts, and the search stops within a few
-  percent. A zone loss is played from the start and given time for the balancers to notice, so it
+- The limit is for steady load at one seed, not for bursts (a daily pattern or a spike is reported by
+  its peak, not searched), and the search stops within a few percent. A zone loss is played from the start and given time for the balancers to notice, so it
   measures the design after it has recovered; the gap before that is reported from the settings,
   not measured. A part with no instance size chosen is priced at the smallest size with at least
   as many slots (one slot to a vCPU), or as copies of the largest, and the report says so. The

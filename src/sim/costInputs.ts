@@ -34,6 +34,32 @@ export const DEFAULT_ASSUMPTIONS: Readonly<Assumptions> = {
   jobMinutes: 5,
 };
 
+/**
+ * Starting points for the two figures that move a bill most, by the kind of
+ * traffic. They are round figures chosen for teaching, not measurements: a real
+ * service knows its own, and the fields stay editable.
+ */
+export const WORKLOADS = [
+  { id: 'api', label: 'API (JSON)', payloadKb: 5, readShare: 0.8 },
+  { id: 'page', label: 'Web page', payloadKb: 500, readShare: 0.95 },
+  { id: 'media', label: 'Images and downloads', payloadKb: 2_000, readShare: 0.98 },
+  { id: 'files', label: 'Large files', payloadKb: 5_000, readShare: 0.9 },
+] as const satisfies readonly (Pick<Assumptions, 'payloadKb' | 'readShare'> & {
+  id: string;
+  label: string;
+})[];
+
+export type WorkloadId = (typeof WORKLOADS)[number]['id'];
+
+/** The workload whose figures these are, or undefined for any other. */
+export function workloadOf(
+  a: Pick<Assumptions, 'payloadKb' | 'readShare'>,
+): WorkloadId | undefined {
+  return WORKLOADS.find(
+    (w) => w.payloadKb === a.payloadKb && w.readShare === a.readShare,
+  )?.id;
+}
+
 /** The widest each can be set, so a typo cannot price a design at a billion. */
 export const ASSUMPTION_LIMITS: Readonly<
   Record<keyof Assumptions, { min: number; max: number }>

@@ -1,4 +1,4 @@
-import type { Vendor } from './types';
+import type { GbTier, Vendor } from './types';
 
 /* ------------------------------------------------------------------ *
  * AWS product names and published instance specs.
@@ -208,6 +208,19 @@ const CHARGES_SRC = {
     'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/current/index.json',
   ],
 } as const;
+/**
+ * Data transfer out to the internet from US East (N. Virginia), as the Price
+ * List API for AWSDataTransfer publishes it (published 2026-12-16): steps over
+ * the month's total, across every part. The 100 GB a month free allowance is not
+ * in that list and is not applied.
+ */
+const INTERNET_OUT_TIERS: readonly GbTier[] = [
+  { upToGb: 10_240, perGb: 0.09 },
+  { upToGb: 51_200, perGb: 0.085 },
+  { upToGb: 153_600, perGb: 0.07 },
+  { perGb: 0.05 },
+];
+
 const at = (k: keyof typeof CHARGES_SRC) => ({
   pricedOn: CHARGES_SRC[k][0],
   source: CHARGES_SRC[k][1],
@@ -229,7 +242,8 @@ export const AWS: Vendor = {
       egress: {
         label: 'Data transfer out to the internet',
         perGb: 0.09,
-        note: 'The first 10 TB a month from US East; the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'From US East, in steps over the month: $0.09 a GB for the first 10 TB, then less (the total of every part that answers a client counts); the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
         ...at('datatransfer'),
       },
       charges: [
@@ -303,7 +317,8 @@ export const AWS: Vendor = {
       egress: {
         label: 'Data transfer out to the internet',
         perGb: 0.09,
-        note: 'The first 10 TB a month from US East; the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'From US East, in steps over the month: $0.09 a GB for the first 10 TB, then less (the total of every part that answers a client counts); the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
         ...at('datatransfer'),
       },
       alsoSold: [
@@ -864,7 +879,8 @@ export const AWS: Vendor = {
       egress: {
         label: 'Data transfer out to the internet',
         perGb: 0.09,
-        note: 'The first 10 TB a month from US East; the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'From US East, in steps over the month: $0.09 a GB for the first 10 TB, then less (the total of every part that answers a client counts); the first 100 GB free is not applied. Counted for the part that answers a client directly, at the request size you set.',
         ...at('datatransfer'),
       },
       requests: {

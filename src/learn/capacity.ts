@@ -3,7 +3,14 @@ import { usageOf } from '../content/vendors/cost';
 import { Engine } from '../sim/engine';
 import { measureWindow, playTo, withLoad } from '../sim/judge';
 import type { Goal } from '../sim/challenge';
-import type { FaultEvent, SimNode, SimSnapshot, Topology } from '../sim/types';
+import type {
+  FaultEvent,
+  NodeKind,
+  SimNode,
+  SimSnapshot,
+  Topology,
+  TrafficPattern,
+} from '../sim/types';
 
 /* ==========================================================================
    How much load a design can bear, and how much it keeps when a zone goes.
@@ -254,6 +261,126 @@ export function* findLimit(
   };
 }
 
+/* ---------------- traffic that changes over time ---------------- */
+
+/**
+ * What a client's pattern multiplies its baseline by, at the highest and on
+ * average over a cycle. These are the engine's own figures (sim/engine.ts,
+ * `effectiveRps`), written out here because the engine keeps them private;
+ * capacity.shape.test.ts plays the engine and fails if the two drift.
+ * A pattern that only changes how arrivals are grouped (bursty, herd) keeps
+ * the average and the peak of its baseline, and a ramp ends at its baseline.
+ */
+export function patternFactors(pattern: TrafficPattern | undefined): {
+  peak: number;
+  mean: number;
+} {
+  switch (pattern) {
+    case 'spike':
+      // quiet at a tenth for 90% of the cycle, 4x for the last 10%
+      return { peak: 4, mean: 0.9 * 0.1 + 0.1 * 4 };
+    case 'diurnal':
+      // a cosine between a quarter and twice the baseline
+      return { peak: 2, mean: (0.25 + 2) / 2 };
+    default:
+      return { peak: 1, mean: 1 };
+  }
+}
+
+export interface Shape {
+  /** Offered at the baseline each client was set to, summed. */
+  baselineRps: number;
+  /** The most it is offered at any moment of a cycle. */
+  peakRps: number;
+  /** What it is offered on average over a cycle. */
+  meanRps: number;
+  /** True when some client's pattern moves the rate at all. */
+  varies: boolean;
+}
+
+/** How the offered load moves over time, from the clients' patterns. */
+export function shapeOf(topology: Topology): Shape {
+  let baselineRps = 0;
+  let peakRps = 0;
+  let meanRps = 0;
+  let varies = false;
+  for (const n of topology.nodes) {
+    if (n.kind !== 'client') continue;
+    const rps = n.config.rps || 0;
+    const f = patternFactors(n.config.traffic);
+    baselineRps += rps;
+    peakRps += rps * f.peak;
+    meanRps += rps * f.mean;
+    if (f.peak !== 1 || f.mean !== 1) varies = true;
+  }
+  return { baselineRps, peakRps, meanRps, varies };
+}
+
+/* ---------------- a part that gets slow ---------------- */
+
+/** How many times slower the part becomes. A slow part, not a dead one. */
+export const SLOW_FACTOR = 3;
+
+/** Kinds that sit at the end of a request's path and are slowed as a group. */
+const DEPENDENCY_KINDS: readonly NodeKind[] = [
+  'db',
+  'replica',
+  'shard',
+  'cache',
+  'searchindex',
+  'objectstore',
+];
+/** The most slow cases in a report, so it stays quick to work out. */
+const MAX_SLOW_CASES = 2;
+
+export interface SlowCase {
+  /** The kind slowed, e.g. `db`. */
+  kind: NodeKind;
+  /** What the first part of that kind is called, and how many more are slowed with it. */
+  label: string;
+  nodeIds: string[];
+  factor: number;
+  limit: Limit;
+}
+
+/** The design with these parts slowed from the first moment. */
+export function withSlow(
+  design: Topology,
+  nodes: readonly SimNode[],
+  factor = SLOW_FACTOR,
+): Topology {
+  const faults: FaultEvent[] = nodes.map((n) => ({
+    atMs: 0,
+    action: 'inject',
+    nodeId: n.id,
+    kind: 'slow',
+    opts: { factor },
+  }));
+  return { ...design, faults: [...(design.faults ?? []), ...faults] };
+}
+
+/**
+ * The groups of parts worth slowing: dependencies at the end of a path, that
+ * nothing downstream of them waits on, one group a kind.
+ */
+export function slowCandidates(
+  design: Topology,
+): { kind: NodeKind; label: string; nodes: SimNode[] }[] {
+  const feeds = new Set(design.edges.filter((e) => !e.control).map((e) => e.from));
+  const groups: { kind: NodeKind; label: string; nodes: SimNode[] }[] = [];
+  for (const kind of DEPENDENCY_KINDS) {
+    const nodes = design.nodes.filter((n) => n.kind === kind && !feeds.has(n.id));
+    if (nodes.length === 0) continue;
+    const first = nodes[0]?.label ?? kind;
+    groups.push({
+      kind,
+      label: nodes.length > 1 ? `${first} and ${nodes.length - 1} more` : first,
+      nodes,
+    });
+  }
+  return groups.slice(0, MAX_SLOW_CASES);
+}
+
 /* ---------------- losing a zone ---------------- */
 
 export interface ZoneCase {
@@ -304,6 +431,13 @@ export function noticeTime(design: Topology, down: ReadonlySet<string>): number 
 
 export interface CapacityReport {
   offeredRps: number;
+  /**
+   * How the offered load moves over a cycle of the clients' patterns. Absent
+   * in a report made before it was kept.
+   */
+  shape?: Shape;
+  /** The limit with one dependency slowed, a kind at a time. Absent before it was kept. */
+  slow?: SlowCase[];
   slo: Slo;
   healthy: Limit;
   zones: ZoneCase[];
@@ -351,7 +485,8 @@ export function* capacityReport(
   opts: SearchOptions = {},
 ): Generator<ReportProgress, CapacityReport, void> {
   const zones = zonesOf(design);
-  const total = 1 + zones.length;
+  const slowGroups = slowCandidates(design);
+  const total = 1 + zones.length + slowGroups.length;
   const progress = (step: string, done: number): ReportProgress => ({
     step,
     done,
@@ -399,8 +534,24 @@ export function* capacityReport(
     );
     cases.push({ id: z.id, label: z.label, nodeIds: [...down], limit, noticeMs });
   }
+  const slow: SlowCase[] = [];
+  for (const [i, g] of slowGroups.entries()) {
+    const label = `With ${g.label} ${SLOW_FACTOR}x slower`;
+    const limit = yield* relay(findLimit(withSlow(design, g.nodes), slo, opts), () =>
+      progress(label, zones.length + i + 1),
+    );
+    slow.push({
+      kind: g.kind,
+      label: g.label,
+      nodeIds: g.nodes.map((n) => n.id),
+      factor: SLOW_FACTOR,
+      limit,
+    });
+  }
   return {
     offeredRps: offeredLoad(design),
+    shape: shapeOf(design),
+    slow,
     slo,
     healthy,
     zones: cases,

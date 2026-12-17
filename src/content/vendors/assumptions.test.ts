@@ -110,3 +110,16 @@ describe('figures for one part', () => {
     expect(getAssumptions().readShare).toBe(0.5);
   });
 });
+
+describe('kinds of traffic', () => {
+  it('fills the request size and the share of reads, and names the match', async () => {
+    const m = await import('./assumptions');
+    m.resetAssumptions();
+    m.applyWorkload('page');
+    expect(m.getAssumptions()).toMatchObject({ payloadKb: 500, readShare: 0.95 });
+    expect(m.workloadOf(m.getAssumptions())).toBe('page');
+    m.setAssumption('payloadKb', 123);
+    expect(m.workloadOf(m.getAssumptions())).toBeUndefined();
+    m.resetAssumptions();
+  });
+});

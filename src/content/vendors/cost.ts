@@ -1,5 +1,5 @@
 import type { NodeConfig, NodeKind, SimNode } from '../../sim/types';
-import type { Charge, Vendor, VendorSize } from './types';
+import type { Charge, GbTier, Vendor, VendorSize } from './types';
 import { DEFAULT_ASSUMPTIONS, type Assumptions } from '../../sim/costInputs';
 import { defaultSizeFor } from './lookup';
 
@@ -201,6 +201,23 @@ export function internetFacing(
   return out;
 }
 
+/**
+ * What `gb` costs over a month on a price that falls in steps: each step is
+ * billed only for the part of the volume that falls inside it.
+ */
+export function tieredCost(gb: number, tiers: readonly GbTier[]): number {
+  if (!(gb > 0)) return 0;
+  let from = 0;
+  let total = 0;
+  for (const t of tiers) {
+    if (gb <= from) break;
+    const to = t.upToGb ?? Infinity;
+    total += (Math.min(gb, to) - from) * t.perGb;
+    from = to;
+  }
+  return total;
+}
+
 /** KB in a GB. Bills count a GB as 2^30 bytes. */
 export const KB_PER_GB = 1_048_576;
 
@@ -351,6 +368,12 @@ export function costDesign(
   const requests: RequestCost[] = [];
   const notCounted: NotCounted[] = [];
   const unpriced: string[] = [];
+  const steps: {
+    node: SimNode;
+    charge: Charge;
+    gb: number;
+    tiers: readonly GbTier[];
+  }[] = [];
   if (!vendor) {
     return { nodes: out, meters, requests, notCounted, perMonth: 0, unpriced: [] };
   }
@@ -372,10 +395,14 @@ export function costDesign(
       const busy = Math.max(0, usage.busy?.[node.id] ?? 0);
       let lacking = false;
       for (const c of charges) {
-        const m = meterCost(c, node, size, rps, busy, {
-          ...assume,
-          ...usage.nodeAssume?.[node.id],
-        });
+        const mine = { ...assume, ...usage.nodeAssume?.[node.id] };
+        if (c.meter === 'perGb' && c.of === 'served' && c.tiers?.length) {
+          // Steps are over the month's total of every part: priced together below.
+          const gb = (rps * mine.payloadKb * SECONDS_PER_MONTH) / KB_PER_GB;
+          steps.push({ node, charge: c, gb, tiers: c.tiers });
+          continue;
+        }
+        const m = meterCost(c, node, size, rps, busy, mine);
         if (!m) {
           lacking = true;
           continue;
@@ -425,6 +452,34 @@ export function costDesign(
       perHour,
       perMonth: perHour * HOURS_PER_MONTH,
     });
+  }
+
+  // Data served is billed in steps over the month's total, whichever part
+  // served it, so the price per GB of one part depends on the others. Each part
+  // is charged its share of the total, by how much it served.
+  const groups = new Map<string, typeof steps>();
+  for (const st of steps) {
+    const key = `${st.charge.label}|${JSON.stringify(st.tiers)}`;
+    groups.set(key, [...(groups.get(key) ?? []), st]);
+  }
+  for (const group of groups.values()) {
+    const totalGb = group.reduce((sum, g) => sum + g.gb, 0);
+    const cost = tieredCost(totalGb, group[0].tiers);
+    for (const g of group) {
+      const share = totalGb > 0 ? g.gb / totalGb : 0;
+      meters.push({
+        nodeId: g.node.id,
+        label: g.node.label,
+        charge: g.charge.label,
+        perMonth: cost * share,
+        detail:
+          group.length > 1 && totalGb > 0
+            ? `${fmt(g.gb)} GB a month of ${fmt(totalGb)} GB in all`
+            : `${fmt(g.gb)} GB a month`,
+        assumed: true,
+        note: g.charge.note,
+      });
+    }
   }
 
   out.sort((a, b) => b.perMonth - a.perMonth);

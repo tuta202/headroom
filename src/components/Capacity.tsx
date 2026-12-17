@@ -17,6 +17,7 @@ import {
 } from '../content/vendors/cost';
 import {
   DEFAULT_SLO,
+  SLOW_FACTOR,
   capacityReport,
   headroom,
   weakestZone,
@@ -27,6 +28,8 @@ import {
   type Slo,
 } from '../learn/capacity';
 import { explain } from '../learn/capacityExplain';
+import { MODEL_LIMITS } from '../learn/modelLimits';
+import { resultLine, scoreWeekly, weekId, weeklyFor } from '../learn/weekly';
 import {
   priceDesign,
   summarise,
@@ -343,6 +346,29 @@ function Result({
         : null,
     [design, vendor, sizes, report, inputs],
   );
+  // What a month costs when the offered load follows its pattern: the same
+  // design, priced at the average of the cycle rather than at the baseline.
+  const meanPriced = useMemo(() => {
+    const shape = report.shape;
+    if (!vendor || !shape?.varies || !(shape.baselineRps > 0)) return null;
+    const k = shape.meanRps / shape.baselineRps;
+    const scale = (m: Record<string, number> | undefined) =>
+      m
+        ? Object.fromEntries(Object.entries(m).map(([id, v]) => [id, v * k]))
+        : undefined;
+    return priceDesign(
+      design.nodes,
+      vendor,
+      (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
+      scale(report.servedAtOffered) ?? {},
+      {
+        busy: scale(report.busyAtOffered),
+        assume,
+        nodeAssume: inputs.nodes,
+        internet: internetFacing(design.nodes, design.edges),
+      },
+    );
+  }, [design, vendor, sizes, report, inputs]);
   const summary = useMemo(() => {
     if (!priced || !vendor) return null;
     const at = (
@@ -370,6 +396,57 @@ function Result({
     });
   }, [priced, report, design, vendor, sizes, assume, inputs]);
 
+  // The week's brief prices every design at the same request size, so the
+  // budget is held to the same bar whatever the reader's own assumptions say.
+  const week = useMemo(() => weeklyFor(weekId(new Date())), []);
+  const weeklySummary = useMemo(() => {
+    if (!vendor) return null;
+    const asked = { ...assume, payloadKb: week.payloadKb };
+    // a request size set for one part would beat the week's: the brief fixes it for all
+    const nodeAssume = Object.fromEntries(
+      Object.entries(inputs.nodes).map(([id, a]) => {
+        const { payloadKb: ignored, ...rest } = a ?? {};
+        void ignored;
+        return [id, rest];
+      }),
+    );
+    const at = (
+      usage:
+        { rates: Record<string, number>; busy: Record<string, number> } | undefined,
+    ) =>
+      usage
+        ? priceDesign(
+            design.nodes,
+            vendor,
+            (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
+            usage.rates,
+            {
+              busy: usage.busy,
+              assume: asked,
+              nodeAssume,
+              internet: internetFacing(design.nodes, design.edges),
+            },
+          )
+        : undefined;
+    const base = priceDesign(
+      design.nodes,
+      vendor,
+      (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
+      report.servedAtOffered,
+      {
+        busy: report.busyAtOffered,
+        assume: asked,
+        nodeAssume,
+        internet: internetFacing(design.nodes, design.edges),
+      },
+    );
+    return summarise('week', report, base, { healthy: at(report.healthy.usage) });
+  }, [design, vendor, sizes, report, inputs, week]);
+  const score = useMemo(
+    () => scoreWeekly(week, report, weeklySummary),
+    [week, report, weeklySummary],
+  );
+
   const head = report.healthy;
   const headWhy = useMemo(() => explain(design, head), [design, head]);
   const zoneWhy = useMemo(
@@ -394,6 +471,21 @@ function Result({
                 ? `is the most it takes while meeting the objective. It is offered ${rps(report.offeredRps)}, so there is ${Math.round(room * 100)}% headroom.`
                 : `is the most it takes while meeting the objective. It is offered ${rps(report.offeredRps)}, which is already too much.`}
         </p>
+        {report.shape?.varies && (
+          <p className="cp-sub">
+            Its pattern takes the offered load from {rps(report.shape.baselineRps)} to{' '}
+            {rps(report.shape.peakRps)} at the peak, {rps(report.shape.meanRps)} on
+            average over a cycle.{' '}
+            {head.status === 'none'
+              ? ''
+              : head.rps >= report.shape.peakRps
+                ? 'It carries the peak.'
+                : `It cannot carry the peak: the most it takes is ${Math.round((head.rps / report.shape.peakRps) * 100)}% of it.`}
+            {meanPriced && priced
+              ? ` A month at the average costs ${formatMoney(meanPriced.cost.perMonth)}, against ${formatMoney(priced.cost.perMonth)} at the baseline.`
+              : ''}
+          </p>
+        )}
         {headWhy && (
           <p className="cp-why">
             At the load that missed: {headWhy.text}
@@ -464,6 +556,49 @@ function Result({
         </div>
       )}
 
+      {report.slow && report.slow.length > 0 && (
+        <div className="cp-block">
+          <h3 className="rv-group-title">When a dependency gets slow</h3>
+          <p className="cp-sub">
+            Not down, only {report.slow[0]!.factor}x slower, which is how most outages
+            start. The part is slowed from the first moment and the search runs again.
+          </p>
+          <ul className="rv-list">
+            {report.slow.map((c) => {
+              const keeps =
+                head.rps > 0 ? Math.round((c.limit.rps / head.rps) * 100) : null;
+              const carries =
+                c.limit.rps >= (report.shape?.peakRps ?? report.offeredRps);
+              return (
+                <li key={c.kind} className="rv-item">
+                  <div className="rv-item-head">
+                    <span className={`rv-chip ${carries ? 'cp-ok' : 'rv-high'}`}>
+                      {carries ? 'Carries today' : 'Falls short'}
+                    </span>
+                    <span className="rv-pillar">
+                      {c.label} {c.factor}x slower
+                    </span>
+                  </div>
+                  <p className="rv-item-title num">{describeLimit(c.limit)}</p>
+                  <p className="rv-item-detail">
+                    {keeps !== null && c.limit.status !== 'none'
+                      ? `${keeps}% of the ${rps(head.rps)} it takes with everything at its normal speed.`
+                      : 'Even a trickle misses the objective.'}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => onShow(c.nodeIds)}
+                  >
+                    Show it
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <CostBlock
         vendorChosen={vendor !== null}
         priced={priced}
@@ -472,6 +607,60 @@ function Result({
         onPin={onPin}
         hasZones={report.zones.length > 0}
       />
+
+      <div className="cp-block cp-week">
+        <h3 className="rv-group-title">
+          This week: {week.title} <span className="cp-sub">({week.id})</span>
+        </h3>
+        <p className="cp-sub">
+          {week.story} Carry {rps(week.loadRps)}
+          {week.requireZone ? ', with any one zone down' : ''}
+          {week.requireSlow ? `, and with a dependency ${SLOW_FACTOR}x slower` : ''},
+          for under ${week.maxPerThousandRps.toLocaleString('en-US')} a month for each
+          1,000 rps, priced at {week.payloadKb} KB a request. The same brief for
+          everyone this week.
+        </p>
+        <p className="cp-big num" role="status">
+          {score.points} / {score.max} <span className="cp-sub">{score.grade}</span>
+        </p>
+        <ul className="rv-list">
+          {score.lines.map((l) => (
+            <li key={l.key} className="rv-item">
+              <div className="rv-item-head">
+                <span className={`rv-chip ${l.earned === l.max ? 'cp-ok' : 'rv-high'}`}>
+                  {l.earned} / {l.max}
+                </span>
+                <span className="rv-pillar">{l.label}</span>
+              </div>
+              <p className="rv-item-detail">{l.detail}</p>
+            </li>
+          ))}
+        </ul>
+        {score.skipped.map((t) => (
+          <p key={t} className="cp-sub">
+            {t}
+          </p>
+        ))}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => void navigator.clipboard?.writeText(resultLine(week, score))}
+        >
+          Copy the result
+        </button>
+      </div>
+
+      <details className="cp-limits">
+        <summary>What this model does not do</summary>
+        <dl>
+          {MODEL_LIMITS.map((l) => (
+            <div key={l.title}>
+              <dt>{l.title}</dt>
+              <dd>{l.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
 
       <p className="rv-foot">
         The figure for each load is a {report.slo.p99Ms}ms and {report.slo.errorPct}%

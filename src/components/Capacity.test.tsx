@@ -107,9 +107,40 @@ describe('the capacity dialog', () => {
     await until(() => document.querySelector('.cp-result') !== null);
     expect(text()).toContain('Pick a cloud');
     await act(async () => button('Price it on AWS')!.click());
-    await until(() => text().includes('a month'));
+    await until(() => text().includes('Per 1,000 rps it can take'));
     expect(text()).toContain('Per 1,000 rps it can take');
     expect(text()).toContain('Estimated, no size chosen');
+  });
+
+  it('plays a slow dependency, scores the week, and lists what the model leaves out', async () => {
+    mount({ topology: topo('multi-az') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(text()).toContain('When a dependency gets slow');
+    expect(text()).toContain('3x slower');
+    // the week's brief, a score out of the points on offer, and a line to copy
+    expect(text()).toMatch(/This week: .*\(\d{4}-W\d{2}\)/);
+    expect(document.querySelector('.cp-week .cp-big')?.textContent).toMatch(
+      /\d+ \/ \d+/,
+    );
+    expect(button('Copy the result')).toBeDefined();
+    // the limits of the model are there to open
+    const limits = document.querySelector('details.cp-limits');
+    expect(limits?.querySelector('summary')?.textContent).toBe(
+      'What this model does not do',
+    );
+    expect(limits?.textContent).toContain('not of machines');
+  });
+
+  it('says what a daily pattern peaks at, and whether the design carries it', async () => {
+    const t = topo('multi-az');
+    for (const n of t.nodes) if (n.kind === 'client') n.config.traffic = 'diurnal';
+    mount({ topology: t });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(text()).toMatch(
+      /Its pattern takes the offered load from \d[\d,]* rps to \d[\d,]* rps at the peak/,
+    );
   });
 
   it('pins a result and compares the next one with it', async () => {

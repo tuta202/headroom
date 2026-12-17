@@ -162,3 +162,31 @@
     flex-direction: column;
   }
 }
+
+.cp-limits {
+  margin-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-3);
+}
+
+.cp-limits summary {
+  cursor: pointer;
+  font-weight: var(--fw-med);
+  color: var(--text);
+}
+
+.cp-limits dl {
+  margin: var(--sp-2) 0 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.cp-limits dt {
+  font-weight: var(--fw-med);
+  color: var(--text);
+}
+
+.cp-limits dd {
+  margin: 0;
+  color: var(--text-dim);
+}

@@ -132,10 +132,29 @@ export type Charge = {
       /** Billed only on this share of requests. */
       share?: 'reads' | 'writes';
     }
-  | { meter: 'perGb'; perGb: number; of: 'served' | 'stored' }
+  | {
+      meter: 'perGb';
+      perGb: number;
+      of: 'served' | 'stored';
+      /**
+       * Data served is priced in steps over the month's whole total, shared by
+       * every part that serves it. `perGb` is the first paid step, shown as the
+       * headline rate; with steps present they are what is billed.
+       */
+      tiers?: readonly GbTier[];
+    }
   /** Media processed, by the minute: each request is a job of the assumed length. */
   | { meter: 'perMinute'; perMinute: number }
 );
+
+/**
+ * One step of a price that falls as the month's volume grows. `upToGb` is where
+ * the step ends, counted from zero over the whole month; the last step has none.
+ */
+export interface GbTier {
+  upToGb?: number;
+  perGb: number;
+}
 
 /** What one component kind is called at this vendor, and how it can be sized. */
 export interface VendorMapping {
@@ -210,6 +229,7 @@ export interface VendorMapping {
     'label' | 'note' | 'pricedOn' | 'source'
   > & {
     perGb: number;
+    tiers?: readonly GbTier[];
   };
   /**
    * Another kind whose `sizes` this one sells, for a product that is the same

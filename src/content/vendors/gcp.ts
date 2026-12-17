@@ -1,4 +1,4 @@
-import type { Vendor } from './types';
+import type { GbTier, Vendor } from './types';
 
 /* ------------------------------------------------------------------ *
  * Google Cloud: product names and published hardware specs.
@@ -74,6 +74,17 @@ const CLOUD_RUN_METRICS_DOC = 'https://docs.cloud.google.com/run/docs/monitoring
 const CHARGES_PRICED_ON = '2026-12-16';
 const CLOUD_RUN_PRICING = 'https://cloud.google.com/run/pricing';
 const NETWORK_PRICING = 'https://cloud.google.com/vpc/network-pricing';
+/**
+ * Premium Tier internet egress to North America, from the Network pricing page,
+ * read 2026-12-17: per GiB, steps over the month's total for the account.
+ */
+const INTERNET_OUT_TIERS: readonly GbTier[] = [
+  { upToGb: 1, perGb: 0 },
+  { upToGb: 1_024, perGb: 0.12 },
+  { upToGb: 10_240, perGb: 0.11 },
+  { perGb: 0.08 },
+];
+
 const at = (source: string) => ({ pricedOn: CHARGES_PRICED_ON, source });
 const CLOUD_RUN_SIZES = [
   [1, 0.5, '1 vCPU, 512 MiB'],
@@ -124,7 +135,8 @@ export const GCP: Vendor = {
       egress: {
         label: 'Internet data transfer out',
         perGb: 0.12,
-        note: 'Premium Tier to North America, 1 to 1,024 GiB a month, from Iowa (us-central1); the first GiB is free and not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'Premium Tier to North America from Iowa (us-central1), in steps over the month: the first GiB free, $0.12 to 1,024 GiB, $0.11 to 10,240 GiB, $0.08 above (the total of every part that answers a client counts). Counted for the part that answers a client directly, at the request size you set.',
         ...at(NETWORK_PRICING),
       },
       charges: [
@@ -174,7 +186,8 @@ export const GCP: Vendor = {
       egress: {
         label: 'Internet data transfer out',
         perGb: 0.12,
-        note: 'Premium Tier to North America, 1 to 1,024 GiB a month, from Iowa (us-central1); the first GiB is free and not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'Premium Tier to North America from Iowa (us-central1), in steps over the month: the first GiB free, $0.12 to 1,024 GiB, $0.11 to 10,240 GiB, $0.08 above (the total of every part that answers a client counts). Counted for the part that answers a client directly, at the request size you set.',
         ...at(NETWORK_PRICING),
       },
       alsoSold: [
@@ -622,7 +635,8 @@ export const GCP: Vendor = {
       egress: {
         label: 'Internet data transfer out',
         perGb: 0.12,
-        note: 'Premium Tier to North America, 1 to 1,024 GiB a month, from Iowa (us-central1); the first GiB is free and not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'Premium Tier to North America from Iowa (us-central1), in steps over the month: the first GiB free, $0.12 to 1,024 GiB, $0.11 to 10,240 GiB, $0.08 above (the total of every part that answers a client counts). Counted for the part that answers a client directly, at the request size you set.',
         ...at(NETWORK_PRICING),
       },
       charges: [

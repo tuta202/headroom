@@ -3,13 +3,15 @@ import {
   ASSUMPTION_KEYS,
   ASSUMPTION_LIMITS,
   DEFAULT_ASSUMPTIONS,
+  WORKLOADS,
+  workloadOf,
   sanitizeCostInputs,
   sanitizePartial,
   type Assumptions,
   type CostInputs,
 } from '../../sim/costInputs';
 
-export { ASSUMPTION_LIMITS, DEFAULT_ASSUMPTIONS };
+export { ASSUMPTION_LIMITS, DEFAULT_ASSUMPTIONS, WORKLOADS, workloadOf };
 export type { Assumptions, CostInputs };
 
 /* ------------------------------------------------------------------ *
@@ -90,6 +92,16 @@ export function setAssumption<K extends keyof Assumptions>(
   const next = { ...current.assume, ...sanitizePartial({ [key]: value }) };
   if (next[key] === current.assume[key]) return;
   commit({ ...current, assume: next });
+}
+
+/** Take on the figures of a kind of traffic: the size of a request and the share of reads. */
+export function applyWorkload(id: (typeof WORKLOADS)[number]['id']): void {
+  const w = WORKLOADS.find((x) => x.id === id);
+  if (!w) return;
+  commit({
+    ...current,
+    assume: { ...current.assume, payloadKb: w.payloadKb, readShare: w.readShare },
+  });
 }
 
 /** Set one figure for one part, or pass null to go back to the shared one. */

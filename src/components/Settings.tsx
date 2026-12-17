@@ -13,7 +13,10 @@ import { VENDORS } from '../content/vendors';
 import {
   ASSUMPTION_LIMITS,
   DEFAULT_ASSUMPTIONS,
+  WORKLOADS,
+  applyWorkload,
   setAssumption,
+  workloadOf,
   useAssumptions,
   type Assumptions,
 } from '../content/vendors/assumptions';
@@ -509,6 +512,31 @@ function CostAssumptions() {
         have its own in the inspector.
         {changed ? '' : ' These are the defaults.'}
       </p>
+      <div className="st-choices" role="radiogroup" aria-labelledby="st-workload-label">
+        <span id="st-workload-label" className="st-row-label">
+          Kind of traffic
+        </span>
+        <div className="st-segmented st-segmented-4">
+          {WORKLOADS.map((w) => (
+            <button
+              key={w.id}
+              type="button"
+              role="radio"
+              aria-checked={workloadOf(a) === w.id}
+              className={`st-seg st-seg-4${workloadOf(a) === w.id ? ' is-active-4' : ''}`}
+              onClick={() => applyWorkload(w.id)}
+            >
+              {w.label}
+            </button>
+          ))}
+        </div>
+        <p className="st-hint">
+          Fills the size of a request and the share of reads with round figures for that
+          kind of traffic (
+          {WORKLOADS.map((w) => `${w.label} ${w.payloadKb} KB`).join(', ')}
+          ). They are starting points, not measurements: change either below.
+        </p>
+      </div>
       {ASSUMPTION_FIELDS.map((f) => (
         <AssumptionField key={f.key} field={f} />
       ))}

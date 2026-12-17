@@ -1,4 +1,4 @@
-import type { Vendor } from './types';
+import type { GbTier, Vendor } from './types';
 
 /* ------------------------------------------------------------------ *
  * Microsoft Azure: published spec data.
@@ -81,6 +81,19 @@ const FUNCTIONS_METRICS_DOC =
 const CHARGES_PRICED_ON = '2026-12-16';
 const retail = (filter: string) =>
   `https://prices.azure.com/api/retail/prices?currencyCode=USD&$filter=${encodeURIComponent(filter)}`;
+/**
+ * Standard data transfer out on the Microsoft global network, East US, from the
+ * Azure Retail Prices API (read 2026-12-17): steps over the month's total.
+ * Azure counts a GB as the page does; no conversion is made here.
+ */
+const INTERNET_OUT_TIERS: readonly GbTier[] = [
+  { upToGb: 100, perGb: 0 },
+  { upToGb: 10_335, perGb: 0.087 },
+  { upToGb: 51_295, perGb: 0.083 },
+  { upToGb: 153_695, perGb: 0.07 },
+  { perGb: 0.05 },
+];
+
 const at = (filter: string) => ({
   pricedOn: CHARGES_PRICED_ON,
   source: retail(filter),
@@ -133,7 +146,8 @@ export const AZURE: Vendor = {
       egress: {
         label: 'Internet data transfer out',
         perGb: 0.087,
-        note: 'Standard data transfer out on the Microsoft global network, from East US, after the first 100 GB a month, which is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'Standard data transfer out on the Microsoft global network, from East US, in steps over the month: the first 100 GB free, then $0.087 down to $0.05 (the total of every part that answers a client counts). Counted for the part that answers a client directly, at the request size you set.',
         ...at(SRC_BANDWIDTH),
       },
       charges: [
@@ -189,7 +203,8 @@ export const AZURE: Vendor = {
       egress: {
         label: 'Internet data transfer out',
         perGb: 0.087,
-        note: 'Standard data transfer out on the Microsoft global network, from East US, after the first 100 GB a month, which is not applied. Counted for the part that answers a client directly, at the request size you set.',
+        tiers: INTERNET_OUT_TIERS,
+        note: 'Standard data transfer out on the Microsoft global network, from East US, in steps over the month: the first 100 GB free, then $0.087 down to $0.05 (the total of every part that answers a client counts). Counted for the part that answers a client directly, at the request size you set.',
         ...at(SRC_BANDWIDTH),
       },
       note: 'Virtual Machines is the size-and-price story a student can reason about. App Service and Container Apps run the same code with the machine hidden, which deploys more easily but hides the capacity number.',

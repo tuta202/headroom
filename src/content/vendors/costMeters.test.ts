@@ -3,7 +3,13 @@ import { AWS } from './aws';
 import { AZURE } from './azure';
 import { GCP } from './gcp';
 import { DEFAULT_ASSUMPTIONS } from './assumptions';
-import { SECONDS_PER_MONTH, costDesign, internetFacing, usageOf } from './cost';
+import {
+  SECONDS_PER_MONTH,
+  costDesign,
+  internetFacing,
+  tieredCost,
+  usageOf,
+} from './cost';
 import { sizesFor } from './lookup';
 import { defaultConfig } from '../../sim/presets';
 import type { NodeKind, SimNode } from '../../sim/types';
@@ -309,7 +315,7 @@ describe('internet transfer', () => {
       [lb, app],
       AWS,
       none,
-      { lb: 100, app: 100 },
+      { lb: 10, app: 10 },
       {
         assume: { ...DEFAULT_ASSUMPTIONS, payloadKb: 100 },
         internet: new Set(['lb']),
@@ -319,7 +325,8 @@ describe('internet transfer', () => {
       (m) => m.charge === 'Data transfer out to the internet',
     );
     expect(out.map((m) => m.nodeId)).toEqual(['lb']);
-    const gb = (100 * 100 * SECONDS_PER_MONTH) / 1_048_576;
+    // about 2.5 TB a month: inside the first step, so the headline rate
+    const gb = (10 * 100 * SECONDS_PER_MONTH) / 1_048_576;
     expect(out[0]!.perMonth).toBeCloseTo(gb * 0.09, 2);
     expect(out[0]!.assumed).toBe(true);
   });
@@ -341,24 +348,114 @@ describe('internet transfer', () => {
     expect(cost.meters.filter((m) => m.charge.includes('transfer'))).toHaveLength(1);
   });
 
-  it('prices each cloud at its own rate', () => {
-    const rate = (v: typeof AWS, kind: NodeKind) =>
-      costDesign(
+  it('prices each cloud at its own first paid rate, inside its first step', () => {
+    const rate = (v: typeof AWS, kind: NodeKind) => {
+      // 5,000 GB in the month: past every free step, inside the first paid one.
+      const m = costDesign(
         [edge(kind, 'n')],
         v,
         none,
-        { n: 100 },
+        { n: 1 },
         {
-          assume: { ...DEFAULT_ASSUMPTIONS, payloadKb: 1_048_576 / 100 },
+          assume: {
+            ...DEFAULT_ASSUMPTIONS,
+            payloadKb: (5000 * 1_048_576) / SECONDS_PER_MONTH,
+          },
           internet: new Set(['n']),
         },
-      ).meters.find(
-        (m) => m.charge.includes('Internet') || m.charge.includes('internet'),
-      )!.perMonth / SECONDS_PER_MONTH;
-    // 1 GB a second makes the monthly figure the rate times seconds in a month.
-    expect(rate(AWS, 'lb')).toBeCloseTo(0.09, 4);
-    expect(rate(GCP, 'lb')).toBeCloseTo(0.12, 4);
-    expect(rate(AZURE, 'lb')).toBeCloseTo(0.087, 4);
+      ).meters.find((x) => x.charge.toLowerCase().includes('internet'))!;
+      return m.perMonth;
+    };
+    expect(rate(AWS, 'lb')).toBeCloseTo(5000 * 0.09, 2);
+    expect(rate(GCP, 'lb')).toBeCloseTo(0.12 * 1023 + 0.11 * 3976, 2);
+    expect(rate(AZURE, 'lb')).toBeCloseTo(0.087 * 4900, 2);
+  });
+});
+
+describe('prices that fall with volume', () => {
+  const tiers = [
+    { upToGb: 100, perGb: 0 },
+    { upToGb: 1_000, perGb: 0.1 },
+    { perGb: 0.05 },
+  ];
+
+  it('bills each step only for the part of the volume inside it', () => {
+    expect(tieredCost(0, tiers)).toBe(0);
+    expect(tieredCost(Number.NaN, tiers)).toBe(0);
+    expect(tieredCost(-5, tiers)).toBe(0);
+    expect(tieredCost(50, tiers)).toBe(0);
+    expect(tieredCost(1_000, tiers)).toBeCloseTo(90, 6);
+    expect(tieredCost(3_000, tiers)).toBeCloseTo(90 + 2_000 * 0.05, 6);
+  });
+
+  it('is cheaper per GB at high volume than the first step alone says', () => {
+    const edge = (id: string): SimNode => ({ ...node('lb'), id });
+    const bill = (rps: number) =>
+      costDesign(
+        [edge('lb')],
+        AWS,
+        none,
+        { lb: rps },
+        {
+          assume: { ...DEFAULT_ASSUMPTIONS, payloadKb: 100 },
+          internet: new Set(['lb']),
+        },
+      ).meters.find((m) => m.charge.includes('internet'))!.perMonth;
+    // Ten times the traffic costs less than ten times the money.
+    expect(bill(1_000)).toBeLessThan(bill(100) * 10);
+    expect(bill(1_000)).toBeCloseTo(
+      tieredCost(
+        (1_000 * 100 * SECONDS_PER_MONTH) / 1_048_576,
+        AWS.kinds.lb!.egress!.tiers!,
+      ),
+      2,
+    );
+  });
+
+  it('counts every part that serves the data in one total, and splits the bill by share', () => {
+    const lb = { ...node('lb'), id: 'lb' };
+    const api = { ...node('apigateway'), id: 'api' };
+    const bill = costDesign(
+      [lb, api],
+      AWS,
+      none,
+      { lb: 300, api: 100 },
+      {
+        assume: { ...DEFAULT_ASSUMPTIONS, payloadKb: 100 },
+        internet: new Set(['lb', 'api']),
+      },
+    );
+    const out = bill.meters.filter((m) => m.charge.includes('internet'));
+    expect(out).toHaveLength(2);
+    const gb = (400 * 100 * SECONDS_PER_MONTH) / 1_048_576;
+    const all = tieredCost(gb, AWS.kinds.lb!.egress!.tiers!);
+    expect(out[0]!.perMonth + out[1]!.perMonth).toBeCloseTo(all, 2);
+    const mine = (id: string) => out.find((m) => m.nodeId === id)!.perMonth;
+    expect(mine('lb') / mine('api')).toBeCloseTo(3, 6);
+  });
+
+  it('carries the published tables for the three clouds', () => {
+    const rates = (v: typeof AWS) =>
+      v.kinds.lb!.egress!.tiers!.map((t) => [t.upToGb, t.perGb]);
+    expect(rates(AWS)).toEqual([
+      [10_240, 0.09],
+      [51_200, 0.085],
+      [153_600, 0.07],
+      [undefined, 0.05],
+    ]);
+    expect(rates(GCP)).toEqual([
+      [1, 0],
+      [1_024, 0.12],
+      [10_240, 0.11],
+      [undefined, 0.08],
+    ]);
+    expect(rates(AZURE)).toEqual([
+      [100, 0],
+      [10_335, 0.087],
+      [51_295, 0.083],
+      [153_695, 0.07],
+      [undefined, 0.05],
+    ]);
   });
 });
 
