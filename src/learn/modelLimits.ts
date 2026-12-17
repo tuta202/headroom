@@ -39,6 +39,6 @@ export const MODEL_LIMITS: readonly ModelLimit[] = [
   },
   {
     title: 'Prices are list prices, in one region, on one date',
-    text: 'On-demand rates read from each vendor on the date shown. Internet data transfer is priced in steps over the month, with the free first steps Azure (100 GB) and Google (1 GiB) publish in them; AWS publishes its 100 GB free allowance apart from the steps, and it is not applied. Other free allowances, committed-use and savings plans, support, taxes, traffic between parts and between regions are not in the total unless a line says so.',
+    text: "On-demand rates read from each vendor on the date shown. Internet data transfer, a CDN's transfer, storage and the per-request prices are in steps over the month where the price list has them, with the free first steps a vendor publishes in them (Azure's first 100 GB of transfer and 13 million Service Bus operations, Google's first GiB of transfer and 2 million API Gateway calls, SNS's first million publishes, DynamoDB's first 25 GB); AWS publishes its 100 GB data transfer allowance apart from the steps, and it is not applied. A function's running time is not in steps: Lambda's falls only past 6 billion GB-seconds a month. Other free allowances, committed-use and savings plans, support, taxes, traffic between parts and between regions are not in the total unless a line says so.",
   },
 ];

@@ -218,7 +218,17 @@ describe('data moved and kept', () => {
     const cost = total('cdn', {}, 100, 0, { payloadKb: 50 });
     const out = cost.meters.find((m) => m.charge === 'Data transfer out')!;
     const gb = (100 * 50 * SECONDS_PER_MONTH) / 1_048_576;
-    expect(out.perMonth).toBeCloseTo(gb * 0.085, 2);
+    // 12,500 GB is past the first 10 TB, so the last of it is at the second step
+    expect(out.perMonth).toBeCloseTo(
+      tieredCost(
+        gb,
+        AWS.kinds.cdn!.charges!.flatMap((c) =>
+          c.meter === 'perGb' && c.tiers ? [...c.tiers] : [],
+        ),
+      ),
+      2,
+    );
+    expect(out.perMonth).toBeLessThan(gb * 0.085);
     expect(out.assumed).toBe(true);
   });
 

@@ -64,6 +64,15 @@ zone and zone b carries everything:
   path three times slower, which is how most outages start, and says what it still carries. If a
   client's traffic follows a daily cycle or a spike, it says what the pattern peaks at and
   whether the design carries the peak, and what a month costs at the average of the cycle.
+- **A whole region, and a link that comes and goes.** A section that holds other sections, or is
+  named a region, is lost with everything inside it, and the report says what is left and how
+  long requests fail until a switch notices. A link between tiers can also drop for one second
+  in every ten; the report plays that at the load offered now and says how much of it the design
+  absorbs, since a retry or a second path is exactly what that tests.
+- **Take it with you.** From the capacity report: the design, how much it bears in each case and
+  what it costs as Markdown for a design document, and for AWS a Terraform sketch (one resource a
+  part, sized as priced). The sketch parses as Terraform, but it has not been planned or applied
+  against AWS and leaves subnets, roles and wiring as variables, so it is a starting point.
 - **The challenge of the week.** Everyone gets the same brief in the same week, worked out from the
   week's own name with no server: a load to carry, a zone to survive, sometimes a slow dependency,
   and a budget. A score out of 100 comes from the capacity report, with a line to paste next to
@@ -80,7 +89,10 @@ zone and zone b carries everything:
   read and write units, Kinesis payload units), and data moved or kept (CloudFront transfer, a
   bucket's storage and its GET and PUT requests, load balancer capacity units, Pub/Sub). Rates
   are each vendor's own, read from the AWS Price List API, the Azure Retail Prices API and Google's
-  pricing pages (dates in the data files), first tier, before free tiers. The simulator does not
+  pricing pages (dates in the data files). Where a price falls with the month's volume (internet
+  and CDN transfer, storage, requests on SQS, SNS, API Gateway, Route 53, Cloud CDN, Front Door and
+  Service Bus) it is billed in steps over the month's total across every part, with the free first
+  steps a vendor publishes in them; allowances published apart from the steps are not applied. The simulator does not
   model how big a request is or how much a store holds, so **Settings has four assumptions**
   (request size, data per store, share of reads, length of a media job), with defaults you can see; a figure that rests
   on one is marked `~` and the total says "about". A part can have its own request size, data

@@ -143,6 +143,41 @@ describe('the capacity dialog', () => {
     );
   });
 
+  it('shows a lost region, and a link that comes and goes', async () => {
+    mount({ topology: topo('multi-region') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(text()).toContain('Losing a region');
+    expect(text()).toContain('United States region, taking traffic lost');
+    expect(text()).toContain('Show the region');
+    expect(text()).not.toContain('Losing a zone');
+    expect(text()).toContain('When a link between tiers comes and goes');
+    expect(text()).toMatch(/\d+(\.\d)?% of requests fail/);
+  });
+
+  it('copies the design as Markdown, and offers Terraform only for AWS', async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (t: string) => (written.push(t), Promise.resolve()) },
+    });
+    mount({ topology: topo('multi-az') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(button('Copy Terraform')).toBeUndefined();
+    await act(async () => button('Copy as Markdown')!.click());
+    expect(written[0]).toContain('## How much it can bear');
+    expect(written[0]).toContain('Availability zone a down');
+    await act(async () => button('Price it on AWS')!.click());
+    await until(() => button('Copy Terraform') !== undefined);
+    await act(async () => button('Copy Terraform')!.click());
+    expect(written[1]).toContain('resource "aws_instance"');
+    expect(written[1]).toContain('Not a deployable module');
+    // the Markdown now carries the cost
+    await act(async () => button('Copy as Markdown')!.click());
+    expect(written[2]).toContain('## What it costs on AWS');
+  });
+
   it('pins a result and compares the next one with it', async () => {
     mount({ topology: topo('multi-az') });
     await act(async () => button('Work it out')!.click());

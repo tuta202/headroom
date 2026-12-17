@@ -1,5 +1,5 @@
 import type { NodeConfig, NodeKind, SimNode } from '../../sim/types';
-import type { Charge, GbTier, Vendor, VendorSize } from './types';
+import type { Charge, GbTier, MillionTier, Vendor, VendorSize } from './types';
 import { DEFAULT_ASSUMPTIONS, type Assumptions } from '../../sim/costInputs';
 import { defaultSizeFor } from './lookup';
 
@@ -206,17 +206,62 @@ export function internetFacing(
  * billed only for the part of the volume that falls inside it.
  */
 export function tieredCost(gb: number, tiers: readonly GbTier[]): number {
-  if (!(gb > 0)) return 0;
+  return tieredAmount(
+    gb,
+    tiers.map((t) => ({ upTo: t.upToGb, rate: t.perGb })),
+  );
+}
+
+/** The same for a price a million, over millions of billed units. */
+export function tieredMillions(
+  millions: number,
+  tiers: readonly MillionTier[],
+): number {
+  return tieredAmount(
+    millions,
+    tiers.map((t) => ({ upTo: t.upToMillion, rate: t.perMillion })),
+  );
+}
+
+/** A step of a price in whatever unit it is billed in, ending at `upTo`. */
+interface Step {
+  upTo?: number;
+  rate: number;
+}
+
+function tieredAmount(amount: number, steps: readonly Step[]): number {
+  if (!(amount > 0)) return 0;
   let from = 0;
   let total = 0;
-  for (const t of tiers) {
-    if (gb <= from) break;
-    const to = t.upToGb ?? Infinity;
-    total += (Math.min(gb, to) - from) * t.perGb;
+  for (const t of steps) {
+    if (amount <= from) break;
+    const to = t.upTo ?? Infinity;
+    total += (Math.min(amount, to) - from) * t.rate;
     from = to;
   }
   return total;
 }
+
+/** A line whose price falls in steps, waiting for the month's total over every part. */
+interface Pooled {
+  node: SimNode;
+  /** Lines are pooled when they share this. */
+  key: string;
+  /** What the line is called on the bill, or the product for a request. */
+  label: string;
+  amount: number;
+  unit: 'GB' | 'million';
+  steps: readonly Step[];
+  assumed: boolean;
+  note?: string;
+  /** For a per-request product, what one unit is called; absent for a meter. */
+  request?: { unit: string; perMillion: number };
+}
+
+const gbSteps = (t: readonly GbTier[]): Step[] =>
+  t.map((x) => ({ upTo: x.upToGb, rate: x.perGb }));
+const millionSteps = (t: readonly MillionTier[]): Step[] =>
+  t.map((x) => ({ upTo: x.upToMillion, rate: x.perMillion }));
 
 /** KB in a GB. Bills count a GB as 2^30 bytes. */
 export const KB_PER_GB = 1_048_576;
@@ -368,12 +413,7 @@ export function costDesign(
   const requests: RequestCost[] = [];
   const notCounted: NotCounted[] = [];
   const unpriced: string[] = [];
-  const steps: {
-    node: SimNode;
-    charge: Charge;
-    gb: number;
-    tiers: readonly GbTier[];
-  }[] = [];
+  const pooled: Pooled[] = [];
   if (!vendor) {
     return { nodes: out, meters, requests, notCounted, perMonth: 0, unpriced: [] };
   }
@@ -396,10 +436,44 @@ export function costDesign(
       let lacking = false;
       for (const c of charges) {
         const mine = { ...assume, ...usage.nodeAssume?.[node.id] };
-        if (c.meter === 'perGb' && c.of === 'served' && c.tiers?.length) {
-          // Steps are over the month's total of every part: priced together below.
-          const gb = (rps * mine.payloadKb * SECONDS_PER_MONTH) / KB_PER_GB;
-          steps.push({ node, charge: c, gb, tiers: c.tiers });
+        // Steps are over the month's total of every part: priced together below.
+        if (c.meter === 'perGb' && c.tiers?.length) {
+          pooled.push({
+            node,
+            key: `${c.label}|${JSON.stringify(c.tiers)}`,
+            label: c.label,
+            amount:
+              c.of === 'stored'
+                ? Math.max(0, mine.storedGb)
+                : (rps * mine.payloadKb * SECONDS_PER_MONTH) / KB_PER_GB,
+            unit: 'GB',
+            steps: gbSteps(c.tiers),
+            assumed: true,
+            note: c.note,
+          });
+          continue;
+        }
+        if (c.meter === 'perMillion' && c.tiers?.length) {
+          const share =
+            c.share === 'reads'
+              ? mine.readShare
+              : c.share === 'writes'
+                ? 1 - mine.readShare
+                : 1;
+          const perRequest = c.unitKb
+            ? Math.max(1, Math.ceil(mine.payloadKb / c.unitKb))
+            : 1;
+          pooled.push({
+            node,
+            key: `${c.label}|${JSON.stringify(c.tiers)}`,
+            label: c.label,
+            amount: (rps * share * perRequest * SECONDS_PER_MONTH) / 1_000_000,
+            unit: 'million',
+            steps: millionSteps(c.tiers),
+            assumed: Boolean(c.unitKb || c.share),
+            note: c.note,
+            request: { unit: c.unit, perMillion: c.perMillion },
+          });
           continue;
         }
         const m = meterCost(c, node, size, rps, busy, mine);
@@ -418,6 +492,20 @@ export function costDesign(
         notCounted.push({ nodeId: node.id, label: node.label, note: billed.note });
       } else {
         const perSecond = Math.max(0, rates[node.id] ?? 0);
+        if (billed.tiers?.length) {
+          pooled.push({
+            node,
+            key: `requests|${billed.unit}|${JSON.stringify(billed.tiers)}`,
+            label: vendor.kinds[node.kind]?.product ?? node.label,
+            amount: (perSecond * SECONDS_PER_MONTH) / 1_000_000,
+            unit: 'million',
+            steps: millionSteps(billed.tiers),
+            assumed: false,
+            note: billed.note,
+            request: { unit: billed.unit, perMillion: billed.perMillion },
+          });
+          continue;
+        }
         requests.push({
           nodeId: node.id,
           label: node.label,
@@ -454,31 +542,46 @@ export function costDesign(
     });
   }
 
-  // Data served is billed in steps over the month's total, whichever part
-  // served it, so the price per GB of one part depends on the others. Each part
-  // is charged its share of the total, by how much it served.
-  const groups = new Map<string, typeof steps>();
-  for (const st of steps) {
-    const key = `${st.charge.label}|${JSON.stringify(st.tiers)}`;
-    groups.set(key, [...(groups.get(key) ?? []), st]);
-  }
+  // A price in steps is over the month's total, whichever part has the line,
+  // so what one part pays per unit depends on the others. Each part is charged
+  // its share of the total, by how much it used.
+  const groups = new Map<string, Pooled[]>();
+  for (const p of pooled) groups.set(p.key, [...(groups.get(p.key) ?? []), p]);
   for (const group of groups.values()) {
-    const totalGb = group.reduce((sum, g) => sum + g.gb, 0);
-    const cost = tieredCost(totalGb, group[0].tiers);
+    const first = group[0];
+    if (!first) continue;
+    const total = group.reduce((sum, g) => sum + g.amount, 0);
+    const cost = tieredAmount(total, first.steps);
     for (const g of group) {
-      const share = totalGb > 0 ? g.gb / totalGb : 0;
-      meters.push({
-        nodeId: g.node.id,
-        label: g.node.label,
-        charge: g.charge.label,
-        perMonth: cost * share,
-        detail:
-          group.length > 1 && totalGb > 0
-            ? `${fmt(g.gb)} GB a month of ${fmt(totalGb)} GB in all`
-            : `${fmt(g.gb)} GB a month`,
-        assumed: true,
-        note: g.charge.note,
-      });
+      const share = total > 0 ? g.amount / total : 0;
+      const unit = g.unit === 'GB' ? 'GB' : `million ${g.request?.unit ?? 'units'}`;
+      const own = `${fmt(g.amount)} ${unit}`;
+      const where =
+        group.length > 1 && total > 0
+          ? `${own} a month of ${fmt(total)} in all`
+          : `${own} a month`;
+      if (g.request && g.note !== undefined && g.key.startsWith('requests|')) {
+        // A per-request product: listed with the others of its kind.
+        requests.push({
+          nodeId: g.node.id,
+          label: g.node.label,
+          unit: g.request.unit,
+          perSecond: (g.amount * 1_000_000) / SECONDS_PER_MONTH,
+          perMillion: g.request.perMillion,
+          perMonth: cost * share,
+          note: g.note,
+        });
+      } else {
+        meters.push({
+          nodeId: g.node.id,
+          label: g.node.label,
+          charge: g.label,
+          perMonth: cost * share,
+          detail: where,
+          assumed: g.assumed,
+          note: g.note,
+        });
+      }
     }
   }
 
@@ -514,7 +617,7 @@ export const COST_NOTE =
 
 /** The caveat for the per-request part, kept beside the compute one. */
 export const REQUEST_COST_NOTE =
-  'Per-request charges are the rate being served now, held for a month, at the first price tier and before free tiers. They assume the load never changes.';
+  "Per-request charges are the rate being served now, held for a month. Where the price list has steps, they are over the month's total across every part, with the free first steps the vendor publishes in them; allowances it publishes apart from the steps are not applied (free tiers). They assume the load never changes.";
 
 /** The same caveat when per-request charges are in the total, so it never says "compute only". */
 export const COST_NOTE_WITH_METERS =

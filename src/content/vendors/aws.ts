@@ -1,4 +1,4 @@
-import type { GbTier, Vendor } from './types';
+import type { GbTier, MillionTier, Vendor } from './types';
 
 /* ------------------------------------------------------------------ *
  * AWS product names and published instance specs.
@@ -208,6 +208,59 @@ const CHARGES_SRC = {
     'https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRoute53/current/index.json',
   ],
 } as const;
+/**
+ * Prices that fall with the month's volume, as each Price List API publishes
+ * them (read 2026-12-17). Steps are over the month's total across every part
+ * that has the line. A product that is flat at every volume has none.
+ */
+/** CloudFront data transfer out to the internet from the United States (AmazonCloudFront, published 2026-10-19). */
+const CLOUDFRONT_OUT_TIERS: readonly GbTier[] = [
+  { upToGb: 10_240, perGb: 0.085 },
+  { upToGb: 51_200, perGb: 0.08 },
+  { upToGb: 153_600, perGb: 0.06 },
+  { upToGb: 512_000, perGb: 0.04 },
+  { upToGb: 1_048_576, perGb: 0.03 },
+  { upToGb: 5_242_880, perGb: 0.025 },
+  { perGb: 0.02 },
+];
+/** S3 Standard storage, US East (AmazonS3, published 2026-12-14). */
+const S3_STORAGE_TIERS: readonly GbTier[] = [
+  { upToGb: 51_200, perGb: 0.023 },
+  { upToGb: 512_000, perGb: 0.022 },
+  { perGb: 0.021 },
+];
+/** DynamoDB Standard storage, US East: the first 25 GB are free (AmazonDynamoDB). */
+const DYNAMODB_STORAGE_TIERS: readonly GbTier[] = [
+  { upToGb: 25, perGb: 0 },
+  { perGb: 0.25 },
+];
+/** SQS standard queue requests, US East (AWSQueueService, published 2026-12-10). */
+const SQS_STANDARD_TIERS: readonly MillionTier[] = [
+  { upToMillion: 100_000, perMillion: 0.4 },
+  { upToMillion: 200_000, perMillion: 0.3 },
+  { perMillion: 0.24 },
+];
+/** SNS publish requests, US East: the first million a month are free (AmazonSNS, published 2026-12-15). */
+const SNS_REQUEST_TIERS: readonly MillionTier[] = [
+  { upToMillion: 1, perMillion: 0 },
+  { perMillion: 0.5 },
+];
+/** API Gateway HTTP API requests, US East (AmazonApiGateway). */
+const APIGW_HTTP_TIERS: readonly MillionTier[] = [
+  { upToMillion: 300, perMillion: 1 },
+  { perMillion: 0.9 },
+];
+/** API Gateway WebSocket messages, US East (AmazonApiGateway). */
+const APIGW_WEBSOCKET_TIERS: readonly MillionTier[] = [
+  { upToMillion: 1_000, perMillion: 1 },
+  { perMillion: 0.8 },
+];
+/** Route 53 standard DNS queries (AmazonRoute53, published 2026-12-10). */
+const ROUTE53_QUERY_TIERS: readonly MillionTier[] = [
+  { upToMillion: 1_000, perMillion: 0.4 },
+  { perMillion: 0.2 },
+];
+
 /**
  * Data transfer out to the internet from US East (N. Virginia), as the Price
  * List API for AWSDataTransfer publishes it (published 2026-12-16): steps over
@@ -590,7 +643,8 @@ export const AWS: Vendor = {
       requests: {
         perMillion: 0.4,
         unit: 'requests',
-        note: 'A standard queue at $0.40 per million requests; FIFO is $0.50. SQS bills every API call, and a message takes several (send, receive, delete), while the simulator counts one per message, so this is a floor.',
+        tiers: SQS_STANDARD_TIERS,
+        note: 'A standard queue at $0.40 per million requests for the first 100 billion a month, then $0.30 and $0.24; FIFO is $0.50. SQS bills every API call, and a message takes several (send, receive, delete), while the simulator counts one per message, so this is a floor.',
         pricedOn: REQUESTS_PRICED_ON,
         source: PRICE_SQS,
       },
@@ -644,7 +698,8 @@ export const AWS: Vendor = {
           of: 'served',
           label: 'Data transfer out',
           perGb: 0.085,
-          note: 'To the internet from the United States, the first 10 TB a month. Other regions cost more or less, and traffic to the origin is billed separately.',
+          tiers: CLOUDFRONT_OUT_TIERS,
+          note: 'To the internet from the United States, in steps over the month ($0.085 a GB for the first 10 TB, down to $0.02 above 5 PB). Other regions cost more or less, and traffic to the origin is billed separately.',
           ...at('cloudfront'),
         },
         {
@@ -667,7 +722,8 @@ export const AWS: Vendor = {
           of: 'stored',
           label: 'Storage',
           perGb: 0.023,
-          note: 'S3 Standard, first 50 TB. Free tier not applied.',
+          tiers: S3_STORAGE_TIERS,
+          note: 'S3 Standard, in steps over the month ($0.023 a GB for the first 50 TB, then $0.022 to 500 TB, then $0.021). Free tier not applied.',
           ...at('s3'),
         },
         {
@@ -847,7 +903,8 @@ export const AWS: Vendor = {
       requests: {
         perMillion: 0.5,
         unit: 'requests',
-        note: 'Publish requests at $0.50 per million after the first million a month, which is not applied. Deliveries to subscribers are billed separately by protocol and are not counted.',
+        tiers: SNS_REQUEST_TIERS,
+        note: 'Publish requests at $0.50 per million after the first million a month, which is free. Deliveries to subscribers are billed separately by protocol and are not counted.',
         pricedOn: REQUESTS_PRICED_ON,
         source: PRICE_SNS,
       },
@@ -866,7 +923,8 @@ export const AWS: Vendor = {
       requests: {
         perMillion: 1.0,
         unit: 'messages',
-        note: 'Messages only, at $1 per million for the first billion a month. Connection minutes are billed as well, at $0.25 per million, and are not counted here.',
+        tiers: APIGW_WEBSOCKET_TIERS,
+        note: 'Messages only, at $1 per million for the first billion a month, then $0.80. Connection minutes are billed as well, at $0.25 per million, and are not counted here.',
         pricedOn: REQUESTS_PRICED_ON,
         source: PRICE_API_GATEWAY,
       },
@@ -886,7 +944,8 @@ export const AWS: Vendor = {
       requests: {
         perMillion: 1.0,
         unit: 'requests',
-        note: 'The HTTP API rate, $1 per million for the first 300 million a month. A REST API costs $3.50 per million for the first 333 million. Counts completed requests.',
+        tiers: APIGW_HTTP_TIERS,
+        note: 'The HTTP API rate, $1 per million for the first 300 million a month, then $0.90. A REST API costs $3.50 per million for the first 333 million. Counts completed requests.',
         pricedOn: REQUESTS_PRICED_ON,
         source: PRICE_API_GATEWAY,
       },
@@ -1043,7 +1102,8 @@ export const AWS: Vendor = {
           of: 'stored',
           label: 'Storage',
           perGb: 0.25,
-          note: 'Standard table class, after the first 25 GB, which is not applied.',
+          tiers: DYNAMODB_STORAGE_TIERS,
+          note: 'Standard table class: the first 25 GB a month are free, across every table, then $0.25 a GB.',
           ...at('dynamodb'),
         },
       ],
@@ -1106,7 +1166,8 @@ export const AWS: Vendor = {
           label: 'DNS queries',
           perMillion: 0.4,
           unit: 'queries',
-          note: 'Standard queries, the first billion a month. The hosted zone ($0.50 a month) and health checks are not counted.',
+          tiers: ROUTE53_QUERY_TIERS,
+          note: 'Standard queries: $0.40 per million for the first billion a month, then $0.20. The hosted zone ($0.50 a month) and health checks are not counted.',
           ...at('route53'),
         },
       ],
@@ -1119,6 +1180,7 @@ export const AWS: Vendor = {
       requests: {
         perMillion: 0.4,
         unit: 'requests',
+        tiers: SQS_STANDARD_TIERS,
         note: 'The same queue pricing as SQS itself, $0.40 per million for standard. One request per message is a floor: each attempt to receive one is a call as well.',
         pricedOn: REQUESTS_PRICED_ON,
         source: PRICE_SQS,

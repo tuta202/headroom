@@ -1445,8 +1445,8 @@ const multiRegion: Topology = {
     edge('eu-api', 'eu-db'),
   ],
   annotations: [
-    sectionOver('mr-sec-us', 'United States, taking traffic', 0, 2, 3, 0, 0),
-    sectionOver('mr-sec-eu', 'Europe, idle until it is needed', 3, 2, 3, 2, 2),
+    sectionOver('mr-sec-us', 'United States region, taking traffic', 0, 2, 3, 0, 0),
+    sectionOver('mr-sec-eu', 'Europe region, idle until it is needed', 3, 2, 3, 2, 2),
     note(
       'mr-note-fail',
       1064,

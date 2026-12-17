@@ -131,6 +131,12 @@ export type Charge = {
       unitKb?: number;
       /** Billed only on this share of requests. */
       share?: 'reads' | 'writes';
+      /**
+       * Steps over the month's total of this line across every part that has
+       * it. `perMillion` is the first step, shown as the headline rate; with
+       * steps present they are what is billed.
+       */
+      tiers?: readonly MillionTier[];
     }
   | {
       meter: 'perGb';
@@ -154,6 +160,15 @@ export type Charge = {
 export interface GbTier {
   upToGb?: number;
   perGb: number;
+}
+
+/**
+ * The same for a price a million: `upToMillion` is where the step ends, in
+ * millions of billed units over the month, counted from zero.
+ */
+export interface MillionTier {
+  upToMillion?: number;
+  perMillion: number;
 }
 
 /** What one component kind is called at this vendor, and how it can be sized. */
@@ -181,7 +196,7 @@ export interface VendorMapping {
   /**
    * How this product is billed per request, for one that has no hourly size:
    * a function, a gateway, a queue. `perMillion` is dollars per million
-   * requests at the vendor's first price tier, or null where the product is
+   * requests at the vendor's first price tier (the steps, if the price list has them, are in `tiers`), or null where the product is
    * billed per request but the simulator cannot count the billed unit (a
    * DynamoDB read unit depends on item size, which is not modelled), in which
    * case `note` says so and nothing is added to the total. Free tiers are not
@@ -191,6 +206,11 @@ export interface VendorMapping {
     perMillion: number | null;
     /** What one billed unit is, in the words of the vendor's price list. */
     unit: string;
+    /**
+     * Steps over the month's total, across every part of this product.
+     * `perMillion` is the first step; with steps present they are billed.
+     */
+    tiers?: readonly MillionTier[];
     /** What the figure leaves out, or why there is no figure. */
     note: string;
     /** ISO date of the price list the rate came from. */

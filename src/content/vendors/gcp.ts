@@ -1,4 +1,4 @@
-import type { GbTier, Vendor } from './types';
+import type { GbTier, MillionTier, Vendor } from './types';
 
 /* ------------------------------------------------------------------ *
  * Google Cloud: product names and published hardware specs.
@@ -74,6 +74,24 @@ const CLOUD_RUN_METRICS_DOC = 'https://docs.cloud.google.com/run/docs/monitoring
 const CHARGES_PRICED_ON = '2026-12-16';
 const CLOUD_RUN_PRICING = 'https://cloud.google.com/run/pricing';
 const NETWORK_PRICING = 'https://cloud.google.com/vpc/network-pricing';
+/**
+ * Cloud CDN cache data transfer out to North America, from the Cloud CDN
+ * pricing page (read 2026-12-17): per GiB, steps over the month's total for
+ * the account. The page gives them in TiB: 10, 150 and 1,000.
+ */
+const CDN_OUT_TIERS: readonly GbTier[] = [
+  { upToGb: 10_240, perGb: 0.08 },
+  { upToGb: 153_600, perGb: 0.055 },
+  { upToGb: 1_024_000, perGb: 0.03 },
+  { perGb: 0.02 },
+];
+/** API Gateway calls, from the API Gateway pricing page (read 2026-12-17): per billing account. */
+const API_GATEWAY_CALL_TIERS: readonly MillionTier[] = [
+  { upToMillion: 2, perMillion: 0 },
+  { upToMillion: 1_000, perMillion: 3 },
+  { perMillion: 1.5 },
+];
+
 /**
  * Premium Tier internet egress to North America, from the Network pricing page,
  * read 2026-12-17: per GiB, steps over the month's total for the account.
@@ -488,7 +506,8 @@ export const GCP: Vendor = {
           of: 'served',
           label: 'Cache data transfer out',
           perGb: 0.08,
-          note: 'To North America, the first 10 TiB a month. Cache fill, the data pulled from the origin, is not counted.',
+          tiers: CDN_OUT_TIERS,
+          note: 'To North America, in steps over the month: $0.08 a GiB for the first 10 TiB, $0.055 to 150 TiB, $0.03 to 1,000 TiB, $0.02 above. Cache fill, the data pulled from the origin, is not counted.',
           ...at('https://cloud.google.com/cdn/pricing'),
         },
         {
@@ -645,7 +664,8 @@ export const GCP: Vendor = {
           label: 'API calls',
           perMillion: 3,
           unit: 'calls',
-          note: 'Per million calls from 2 million to a billion a month; the first 2 million are free and not applied.',
+          tiers: API_GATEWAY_CALL_TIERS,
+          note: 'Per million calls: the first 2 million a month are free, $3 to a billion, $1.50 above.',
           ...at('https://cloud.google.com/api-gateway/pricing'),
         },
       ],

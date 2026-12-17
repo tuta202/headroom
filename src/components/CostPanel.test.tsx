@@ -143,7 +143,9 @@ describe('the cost panel, beyond hours', () => {
       );
     const base = edge();
     act(() => setAssumption('payloadKb', 500));
-    expect(edge()).toBeGreaterThan(base * 9);
+    // ten times the data, but the price falls in steps over the month, so less than ten times the money
+    expect(edge()).toBeGreaterThan(base * 5);
+    expect(edge()).toBeLessThan(base * 10);
     act(() => setNodeAssumption('edge', 'payloadKb', 50));
     expect(edge()).toBeCloseTo(base, 1);
   });

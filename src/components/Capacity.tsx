@@ -30,9 +30,14 @@ import {
 import { explain } from '../learn/capacityExplain';
 import { MODEL_LIMITS } from '../learn/modelLimits';
 import { resultLine, scoreWeekly, weekId, weeklyFor } from '../learn/weekly';
+import { designMarkdown } from '../learn/exportDesign';
+import { designTerraform } from '../learn/exportTerraform';
+import { defaultSizeFor } from '../content/vendors/lookup';
+import { downloadText } from '../downloadText';
 import {
   priceDesign,
   summarise,
+  loadToCarry,
   survivesZoneLoss,
   type Summary,
 } from '../learn/capacityCost';
@@ -447,10 +452,60 @@ function Result({
     [week, report, weeklySummary],
   );
 
+  // The design written down, for a design document or a review.
+  const today = new Date().toISOString().slice(0, 10);
+  const markdown = useMemo(
+    () =>
+      designMarkdown({
+        topology: design,
+        vendor,
+        report,
+        cost: priced?.cost ?? null,
+        summary,
+        estimated: priced?.estimated ?? [],
+        assumptions: assume,
+        generatedOn: today,
+      }),
+    [design, vendor, report, priced, summary, assume, today],
+  );
+  const terraform = useMemo(() => {
+    if (vendor?.id !== 'aws') return null;
+    const named = new Map(priced?.cost.nodes.map((n) => [n.nodeId, n.sizeName]));
+    return designTerraform({
+      topology: design,
+      assumptions: assume,
+      sizeOf: (node) =>
+        sizes[sizeKey(vendor.id, node.id)] ??
+        named.get(node.id) ??
+        defaultSizeFor(node.kind, vendor)?.name ??
+        null,
+    });
+  }, [design, vendor, priced, sizes, assume]);
+  const [copied, setCopied] = useState<string | null>(null);
+  const copy = (what: string, text: string) => {
+    if (!navigator.clipboard) {
+      setCopied('unavailable');
+      return;
+    }
+    void navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(what);
+        setTimeout(() => setCopied((c) => (c === what ? null : c)), 2000);
+      },
+      () => undefined,
+    );
+  };
+
   const head = report.healthy;
   const headWhy = useMemo(() => explain(design, head), [design, head]);
   const zoneWhy = useMemo(
-    () => new Map(report.zones.map((z) => [z.id, explain(design, z.limit)])),
+    () =>
+      new Map(
+        [...report.zones, ...(report.regions ?? [])].map((z) => [
+          z.id,
+          explain(design, z.limit),
+        ]),
+      ),
     [design, report],
   );
   const room = headroom(head.rps, report.offeredRps);
@@ -517,7 +572,7 @@ function Result({
             {report.zones.map((z) => {
               const keeps =
                 head.rps > 0 ? Math.round((z.limit.rps / head.rps) * 100) : null;
-              const carries = z.limit.rps >= report.offeredRps;
+              const carries = z.limit.rps >= loadToCarry(report);
               return (
                 <li key={z.id} className="rv-item">
                   <div className="rv-item-head">
@@ -556,6 +611,57 @@ function Result({
         </div>
       )}
 
+      {report.regions && report.regions.length > 0 && (
+        <div className="cp-block">
+          <h3 className="rv-group-title">Losing a region</h3>
+          <p className="cp-sub">
+            The whole region goes, with every zone and part inside it. Where a switch or
+            a balancer sends traffic to the other region, the time it takes to notice is
+            the time requests fail.
+          </p>
+          <ul className="rv-list">
+            {report.regions.map((z) => {
+              const keeps =
+                head.rps > 0 ? Math.round((z.limit.rps / head.rps) * 100) : null;
+              const carries = z.limit.rps >= loadToCarry(report);
+              return (
+                <li key={z.id} className="rv-item">
+                  <div className="rv-item-head">
+                    <span className={`rv-chip ${carries ? 'cp-ok' : 'rv-high'}`}>
+                      {carries ? 'Carries today' : 'Falls short'}
+                    </span>
+                    <span className="rv-pillar">{z.label} lost</span>
+                  </div>
+                  <p className="rv-item-title num">{describeLimit(z.limit)}</p>
+                  <p className="rv-item-detail">
+                    {keeps !== null && z.limit.status !== 'none'
+                      ? `${keeps}% of the ${rps(head.rps)} it takes with every region up. `
+                      : ''}
+                    {z.noticeMs === null
+                      ? 'Something in front of the region never notices it is gone, so requests keep going to it for good.'
+                      : z.noticeMs > 0
+                        ? `Until the switch notices, up to ${formatMs(z.noticeMs)}, requests to it fail.`
+                        : 'Nothing in front of it has to notice.'}
+                  </p>
+                  {zoneWhy.get(z.id) && (
+                    <p className="rv-item-detail">
+                      At the load that missed: {zoneWhy.get(z.id)!.text}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => onShow(z.nodeIds)}
+                  >
+                    Show the region
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       {report.slow && report.slow.length > 0 && (
         <div className="cp-block">
           <h3 className="rv-group-title">When a dependency gets slow</h3>
@@ -567,8 +673,7 @@ function Result({
             {report.slow.map((c) => {
               const keeps =
                 head.rps > 0 ? Math.round((c.limit.rps / head.rps) * 100) : null;
-              const carries =
-                c.limit.rps >= (report.shape?.peakRps ?? report.offeredRps);
+              const carries = c.limit.rps >= loadToCarry(report);
               return (
                 <li key={c.kind} className="rv-item">
                   <div className="rv-item-head">
@@ -595,6 +700,51 @@ function Result({
                 </li>
               );
             })}
+          </ul>
+        </div>
+      )}
+
+      {report.flaky && report.flaky.length > 0 && (
+        <div className="cp-block">
+          <h3 className="rv-group-title">When a link between tiers comes and goes</h3>
+          <p className="cp-sub">
+            The link is down for {formatMs(report.flaky[0]!.downMs)} out of every{' '}
+            {formatMs(report.flaky[0]!.everyMs)}, the way a flapping route or a
+            restarting proxy behaves. Played at the load offered now (
+            {rps(report.flaky[0]!.atRps)}): a request that needs the link while it is
+            down fails unless something retries it or goes another way.
+          </p>
+          <ul className="rv-list">
+            {report.flaky.map((c) => (
+              <li key={c.edgeIds.join(',')} className="rv-item">
+                <div className="rv-item-head">
+                  <span className={`rv-chip ${c.passed ? 'cp-ok' : 'rv-high'}`}>
+                    {c.passed ? 'Absorbs it' : 'Fails requests'}
+                  </span>
+                  <span className="rv-pillar">{c.label}</span>
+                </div>
+                <p className="rv-item-title num">
+                  {c.errorPct === null
+                    ? 'Nothing settled'
+                    : `${c.errorPct < 10 ? c.errorPct.toFixed(1) : Math.round(c.errorPct)}% of requests fail`}
+                  {c.p99Ms !== null ? `, slowest 1 in 100 in ${formatMs(c.p99Ms)}` : ''}
+                </p>
+                <p className="rv-item-detail">
+                  {c.steady && c.steady.errorPct !== null
+                    ? `With every link working: ${c.steady.errorPct < 10 ? c.steady.errorPct.toFixed(1) : Math.round(c.steady.errorPct)}% fail. `
+                    : ''}
+                  The objective allows {report.slo.errorPct}% failing and{' '}
+                  {report.slo.p99Ms}ms for the slowest 1 in 100.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onShow(c.nodeIds)}
+                >
+                  Show it
+                </button>
+              </li>
+            ))}
           </ul>
         </div>
       )}
@@ -648,6 +798,55 @@ function Result({
         >
           Copy the result
         </button>
+      </div>
+
+      <div className="cp-block cp-export">
+        <h3 className="rv-group-title">Take it with you</h3>
+        <p className="cp-sub">
+          The design, how much it bears in each case, and what it costs, as Markdown to
+          paste into a design document.
+          {terraform !== null
+            ? ' For AWS there is also a Terraform sketch: one resource a part, sized as priced. It is a starting point, not a module you can apply.'
+            : ''}
+        </p>
+        <div className="cp-actions">
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => copy('markdown', markdown)}
+          >
+            {copied === 'markdown'
+              ? 'Copied'
+              : copied === 'unavailable'
+                ? 'Copying is not available here: use Download'
+                : 'Copy as Markdown'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => downloadText('design.md', markdown, 'text/markdown')}
+          >
+            Download .md
+          </button>
+          {terraform !== null && (
+            <>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => copy('terraform', terraform)}
+              >
+                {copied === 'terraform' ? 'Copied' : 'Copy Terraform'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => downloadText('design.tf', terraform, 'text/plain')}
+              >
+                Download .tf
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       <details className="cp-limits">

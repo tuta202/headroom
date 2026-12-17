@@ -148,7 +148,12 @@ export function summarise(
 export function survivesZoneLoss(report: CapacityReport): boolean | null {
   const weakest = weakestZone(report);
   if (!weakest) return null;
-  return weakest.limit.rps >= report.offeredRps;
+  return weakest.limit.rps >= loadToCarry(report);
+}
+
+/** What a design has to carry: what it is offered, or the peak of a pattern that rises above it. */
+export function loadToCarry(report: CapacityReport): number {
+  return report.shape?.varies ? report.shape.peakRps : report.offeredRps;
 }
 
 export { headroom };

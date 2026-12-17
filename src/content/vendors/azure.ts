@@ -1,4 +1,4 @@
-import type { GbTier, Vendor } from './types';
+import type { GbTier, MillionTier, Vendor } from './types';
 
 /* ------------------------------------------------------------------ *
  * Microsoft Azure: published spec data.
@@ -111,6 +111,42 @@ const SRC_COSMOS =
   "serviceName eq 'Azure Cosmos DB' and armRegionName eq 'eastus' and priceType eq 'Consumption'";
 const SRC_BANDWIDTH =
   "serviceName eq 'Bandwidth' and armRegionName eq 'eastus' and priceType eq 'Consumption'";
+/**
+ * Prices that fall with the month's volume, from the Azure Retail Prices API
+ * (read 2026-12-17; `tierMinimumUnits` is where each step starts): steps over
+ * the month's total across every part that has the line.
+ */
+/** Front Door Standard data transfer out, Zone 1. */
+const FRONT_DOOR_OUT_TIERS: readonly GbTier[] = [
+  { upToGb: 10_000, perGb: 0.0825 },
+  { upToGb: 50_000, perGb: 0.065002 },
+  { upToGb: 150_000, perGb: 0.056001 },
+  { upToGb: 500_000, perGb: 0.014083 },
+  { upToGb: 1_000_000, perGb: 0.00693 },
+  { upToGb: 5_000_000, perGb: 0.005742 },
+  { perGb: 0.005404 },
+];
+/** Front Door Standard requests, Zone 1: $0.009 a 10,000 for the first 250 million, then less. */
+const FRONT_DOOR_REQUEST_TIERS: readonly MillionTier[] = [
+  { upToMillion: 250, perMillion: 0.9 },
+  { upToMillion: 1_000, perMillion: 0.81 },
+  { upToMillion: 5_000, perMillion: 0.729 },
+  { perMillion: 0.6561 },
+];
+/** Blob storage, Hot LRS, East US. */
+const BLOB_STORAGE_TIERS: readonly GbTier[] = [
+  { upToGb: 51_200, perGb: 0.0208 },
+  { upToGb: 512_000, perGb: 0.019968 },
+  { perGb: 0.019136 },
+];
+/** Service Bus Standard messaging operations: the first 13 million are in the base unit. */
+const SERVICE_BUS_OPERATION_TIERS: readonly MillionTier[] = [
+  { upToMillion: 13, perMillion: 0 },
+  { upToMillion: 100, perMillion: 0.8 },
+  { upToMillion: 2_500, perMillion: 0.5 },
+  { perMillion: 0.2 },
+];
+
 const SERVICE_BUS_CHARGES = [
   {
     meter: 'hour',
@@ -123,6 +159,7 @@ const SERVICE_BUS_CHARGES = [
     meter: 'perMillion',
     label: 'Messaging operations',
     perMillion: 0.8,
+    tiers: SERVICE_BUS_OPERATION_TIERS,
     unit: 'operations',
     note: 'The rate from 13 million to 100 million a month; the first 13 million are included and not applied. A message takes several operations (send, receive, complete), so counting one is a floor.',
     ...at(SRC_SERVICE_BUS),
@@ -475,7 +512,8 @@ export const AZURE: Vendor = {
           of: 'served',
           label: 'Data transfer out',
           perGb: 0.0825,
-          note: 'Zone 1, which includes North America and Europe; the first 10 TB a month.',
+          tiers: FRONT_DOOR_OUT_TIERS,
+          note: 'Zone 1, which includes North America and Europe, in steps over the month: $0.0825 a GB for the first 10 TB, down to $0.0054 above 5 PB.',
           ...at(SRC_FRONT_DOOR),
         },
         {
@@ -483,7 +521,8 @@ export const AZURE: Vendor = {
           label: 'Requests',
           perMillion: 0.9,
           unit: 'requests',
-          note: 'Zone 1, $0.009 per 10,000.',
+          tiers: FRONT_DOOR_REQUEST_TIERS,
+          note: 'Zone 1, $0.009 per 10,000 for the first 250 million a month, then less.',
           ...at(SRC_FRONT_DOOR),
         },
       ],
@@ -499,7 +538,8 @@ export const AZURE: Vendor = {
           of: 'stored',
           label: 'Storage',
           perGb: 0.0208,
-          note: 'Hot tier, locally redundant, the first 50 TB.',
+          tiers: BLOB_STORAGE_TIERS,
+          note: 'Hot tier, locally redundant, in steps over the month: $0.0208 a GB for the first 50 TB, then $0.019968 to 500 TB, then $0.019136.',
           ...at(SRC_BLOB),
         },
         {
