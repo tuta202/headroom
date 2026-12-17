@@ -100,7 +100,7 @@ afterEach(() => {
 });
 
 describe('an empty canvas', () => {
-  it('offers three starting points, outside the pointer surface', () => {
+  it('offers four starting points, outside the pointer surface', () => {
     mount();
     const c = card();
     expect(c?.querySelector('.cv-empty-lead')?.textContent).toBe('Nothing here yet');
@@ -112,6 +112,7 @@ describe('an empty canvas', () => {
       'Start with one service',
       'Browse examples',
       'Try a challenge',
+      'How to wire things',
     ]);
   });
 
