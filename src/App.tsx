@@ -152,6 +152,8 @@ import { readersOf } from './learn/bottleneck';
 import { currentFinding, spotlightOf, type Finding } from './learn/finding';
 import { WhatHappened } from './learn/WhatHappened';
 import { LearningPath } from './learn/LearningPath';
+import { Recipes } from './components/Recipes';
+import type { Applied } from './learn/recipes';
 import {
   stepAfter,
   stepName,
@@ -1197,6 +1199,12 @@ export default function App() {
   /** The real incident whose panel is open, by id. Only in the reader's own workspace. */
   const [incidentId, setIncidentId] = useState<string | null>(null);
   const [pathOpen, setPathOpen] = useState(false);
+  const [recipesOpen, setRecipesOpen] = useState(false);
+  const [recipeFocus, setRecipeFocus] = useState<string | null>(null);
+  const openRecipes = useCallback((id: string | null = null) => {
+    setRecipeFocus(id);
+    setRecipesOpen(true);
+  }, []);
   /** The design course's questions, for the counts the welcome card and the path quote. */
   const designQuestions = questionsIn('design');
   /** The list of interview questions. */
@@ -1558,6 +1566,11 @@ export default function App() {
           if (challengeLiveRef.current !== null) return;
           setReviewOpen(true);
         },
+      },
+      {
+        label: 'Recipes',
+        icon: 'M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM9 7h7M9 11h7',
+        onSelect: () => openRecipes(),
       },
       {
         label: 'Examples',
@@ -3387,6 +3400,17 @@ export default function App() {
     setToast({ text, id: toastSeq.current });
   }, []);
 
+  /** A recipe built on the reader's design: one undoable step, and the new parts selected. */
+  const handleApplyRecipe = useCallback(
+    (applied: Applied) => {
+      history.commit('recipe', snapRef.current);
+      applyTopology(applied.topology);
+      setSelectedIds(new Set(applied.added));
+      say(`${applied.message} Undo takes it back.`);
+    },
+    [applyTopology, history, say],
+  );
+
   /* A design opened too wide for the canvas beside the components rail,
      even at the lowest zoom a card still says what it is at. The rail folds
      for this design and the fit runs again; the reader is told, once, how
@@ -3456,8 +3480,9 @@ export default function App() {
       },
       onBrowseExamples: () => setExamplesOpen(true),
       onTryChallenge: () => setChallengesOpen(true),
+      onRecipes: () => openRecipes(),
     };
-  }, [challenge, handleLoadPreset]);
+  }, [challenge, handleLoadPreset, openRecipes]);
 
   /**
    * Leave the brief and put the reader's design back exactly as it was. Not
@@ -5508,6 +5533,7 @@ export default function App() {
         examples: () => setExamplesOpen(true),
         challenges: () => setChallengesOpen(true),
         path: () => setPathOpen(true),
+        recipes: () => openRecipes(),
         designs: () => setDesignsOpen(true),
         shortcuts: () => setShortcutsOpen(true),
         settings: () => setSettingsOpen(true),
@@ -5973,6 +5999,13 @@ export default function App() {
                 onStart={() => startLearn(designQuestions[0]!.id)}
                 onBrowse={() => openLearnPicker('design')}
                 onVerify={() => openLearnPicker('verify')}
+                onRecipes={() => {
+                  dismissStart();
+                  setStartDone(true);
+                  // Not the quick tour: it would open under the recipes.
+                  tour.end();
+                  openRecipes();
+                }}
                 onSkip={() => {
                   dismissStart();
                   setStartDone(true);
@@ -6436,6 +6469,16 @@ export default function App() {
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
         topology={topology}
+        onShow={(ids) => setSelectedIds(new Set(ids))}
+        onRecipe={(id) => openRecipes(id)}
+      />
+      <Recipes
+        open={recipesOpen}
+        onClose={() => setRecipesOpen(false)}
+        topology={topology}
+        selectedIds={[...selectedIds]}
+        focusId={recipeFocus}
+        onApply={handleApplyRecipe}
         onShow={(ids) => setSelectedIds(new Set(ids))}
       />
       <Designs

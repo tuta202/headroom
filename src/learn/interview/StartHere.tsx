@@ -23,6 +23,8 @@ export interface StartHereProps {
   onSkip: () => void;
   /** Open the verification course in the list. */
   onVerify: () => void;
+  /** Open the recipes: how to wire the common patterns. */
+  onRecipes?: () => void;
 }
 
 export function StartHere({
@@ -32,6 +34,7 @@ export function StartHere({
   onBrowse,
   onSkip,
   onVerify,
+  onRecipes,
 }: StartHereProps) {
   const ref = useRef<HTMLElement | null>(null);
   // Focus lands on the card so a screen reader starts at its title.
@@ -64,6 +67,14 @@ export function StartHere({
             Take the quick tour
           </button>
         </div>
+        {onRecipes && (
+          <p className="start-here-build">
+            Know what you want to build?{' '}
+            <button type="button" className="start-here-link" onClick={onRecipes}>
+              See how to wire autoscaling, replicas, caches and more
+            </button>
+          </p>
+        )}
         <p className="start-here-verify">
           Or{' '}
           <button type="button" className="start-here-link" onClick={onVerify}>

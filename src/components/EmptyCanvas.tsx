@@ -9,6 +9,8 @@ export interface EmptyCanvasProps {
     onStartSimple: () => void;
     onBrowseExamples: () => void;
     onTryChallenge: () => void;
+    /** Recipes: how to wire the common patterns. */
+    onRecipes?: () => void;
   };
 }
 
@@ -58,6 +60,15 @@ export function EmptyCanvas({ actions }: EmptyCanvasProps) {
           >
             Try a challenge
           </button>
+          {actions.onRecipes && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={actions.onRecipes}
+            >
+              How to wire things
+            </button>
+          )}
         </div>
       )}
     </div>

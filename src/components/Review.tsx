@@ -22,6 +22,8 @@ export interface ReviewProps {
   topology: Topology;
   /** Select these parts on the canvas, so the inspector and the view follow. */
   onShow: (ids: readonly string[]) => void;
+  /** Open the recipe that shows how to wire a fix. */
+  onRecipe?: (id: string) => void;
 }
 
 const SEVERITY_WORD: Record<Severity, string> = {
@@ -32,7 +34,7 @@ const SEVERITY_WORD: Record<Severity, string> = {
 
 const GROUPS: readonly Severity[] = ['high', 'medium', 'info'];
 
-export function Review({ open, onClose, topology, onShow }: ReviewProps) {
+export function Review({ open, onClose, topology, onShow, onRecipe }: ReviewProps) {
   const { mounted, closing, unmount } = usePresence(open);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -140,6 +142,14 @@ export function Review({ open, onClose, topology, onShow }: ReviewProps) {
                             onShow(f.nodeIds);
                             onClose();
                           }}
+                          onRecipe={
+                            onRecipe && f.recipe
+                              ? () => {
+                                  onClose();
+                                  onRecipe(f.recipe!);
+                                }
+                              : undefined
+                          }
                         />
                       ))}
                     </ul>
@@ -162,7 +172,15 @@ export function Review({ open, onClose, topology, onShow }: ReviewProps) {
   );
 }
 
-function FindingRow({ finding: f, onShow }: { finding: Finding; onShow: () => void }) {
+function FindingRow({
+  finding: f,
+  onShow,
+  onRecipe,
+}: {
+  finding: Finding;
+  onShow: () => void;
+  onRecipe?: () => void;
+}) {
   return (
     <li className="rv-item">
       <div className="rv-item-head">
@@ -177,6 +195,11 @@ function FindingRow({ finding: f, onShow }: { finding: Finding; onShow: () => vo
       <button type="button" className="btn btn-ghost btn-sm" onClick={onShow}>
         Show on the canvas
       </button>
+      {onRecipe && (
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onRecipe}>
+          How to wire it
+        </button>
+      )}
     </li>
   );
 }

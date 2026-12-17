@@ -279,7 +279,8 @@
    -------------------------------------------------------------------------- */
 
 /* One quiet line under the buttons that leads to the verification course. */
-.start-here-verify {
+.start-here-verify,
+.start-here-build {
   margin: 0;
   font-size: var(--fs-base);
   line-height: var(--lh-base);

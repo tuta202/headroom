@@ -36,6 +36,8 @@ export interface Finding {
   readonly detail: string;
   /** What to try. */
   readonly fix: string;
+  /** A recipe that shows how to wire the fix, by id (learn/recipes.ts). */
+  readonly recipe?: string;
 }
 
 export type RuleId =
@@ -45,6 +47,9 @@ export type RuleId =
   | 'standby-smaller'
   | 'failover-gap'
   | 'autoscaler-no-room'
+  | 'autoscaler-no-target'
+  | 'autoscaler-unscalable-target'
+  | 'queue-no-consumer'
   | 'queue-without-dead-letter'
   | 'write-behind'
   | 'disconnected';
@@ -249,10 +254,41 @@ export function reviewDesign(t: Topology): Finding[] {
     if (n.kind === 'autoscaler') {
       const min = n.config.minCapacity;
       const max = n.config.maxCapacity;
+      // Any line out of an autoscaler is a control line: the engine reads it so
+      // whether or not the flag is set (see ComponentBehaviour.controlsTarget).
       const targets = t.edges
-        .filter((e) => e.from === n.id && e.control === true)
+        .filter((e) => e.from === n.id)
         .map((e) => byId.get(e.to))
         .filter((x): x is SimNode => x !== undefined);
+      if (targets.length === 0) {
+        out.push({
+          id: `autoscaler-no-target:${n.id}`,
+          rule: 'autoscaler-no-target',
+          severity: 'medium',
+          pillar: 'Performance efficiency',
+          nodeIds: [n.id],
+          title: `${n.label} is not joined to anything to scale`,
+          detail:
+            'An autoscaler resizes the one part its line points at. With no line it watches nothing and changes nothing, however high the load goes.',
+          fix: 'Draw a line from it to the server, worker, database or cache it should resize.',
+          recipe: 'autoscaling',
+        });
+      }
+      for (const target of targets) {
+        if (behaviourFor(target.kind).scaleField !== undefined) continue;
+        out.push({
+          id: `autoscaler-unscalable-target:${n.id}:${target.id}`,
+          rule: 'autoscaler-unscalable-target',
+          severity: 'medium',
+          pillar: 'Performance efficiency',
+          nodeIds: [n.id, target.id],
+          title: `${target.label} has no copies for ${n.label} to add`,
+          detail:
+            'It reads the load correctly and never moves a thing, because this kind of part is one managed service, not a fleet of machines.',
+          fix: 'Point it at a server, worker, database or cache instead.',
+          recipe: 'autoscaling',
+        });
+      }
       if (min !== undefined && max !== undefined && min >= max) {
         out.push({
           id: `autoscaler-no-room:${n.id}`,
@@ -282,6 +318,29 @@ export function reviewDesign(t: Topology): Finding[] {
         fix: 'Give the buffered writes room to wait for the store, and watch lost writes, not the error rate.',
       });
     }
+  }
+
+  /* ---- a queue nobody reads ---- */
+  for (const q of t.nodes.filter((n) => n.kind === 'queue')) {
+    const drained = (kids.get(q.id) ?? []).length > 0;
+    const pulled = t.edges.some((e) => {
+      const other =
+        e.from === q.id ? byId.get(e.to) : e.to === q.id ? byId.get(e.from) : undefined;
+      return other !== undefined && behaviourFor(other.kind).pullsFromQueues === true;
+    });
+    const fed = t.edges.some((e) => e.to === q.id);
+    if (drained || pulled || !fed) continue;
+    out.push({
+      id: `queue-no-consumer:${q.id}`,
+      rule: 'queue-no-consumer',
+      severity: 'medium',
+      pillar: 'Reliability',
+      nodeIds: [q.id],
+      title: `${q.label} is filled and never emptied`,
+      detail: `Nothing reads from it, so work goes in and stays. The error rate looks clean while it fills; once its ${q.config.queueLimit.toLocaleString('en-US')} places are taken, new work is turned away.`,
+      fix: 'Join a worker to it, so something takes the work off.',
+      recipe: 'queue-worker',
+    });
   }
 
   /* ---- a queue with no dead-letter queue ---- */

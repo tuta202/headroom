@@ -89,6 +89,7 @@ export interface CommandActions {
   examples: () => void;
   challenges: () => void;
   path: () => void;
+  recipes: () => void;
   designs: () => void;
   shortcuts: () => void;
   settings: () => void;
@@ -360,6 +361,24 @@ export function buildCommands(
     run: a.challenges,
   });
   push({ id: 'help.path', label: 'Learning path', group: 'Help', run: a.path });
+  push({
+    id: 'help.recipes',
+    label: 'Recipes: how to wire autoscaling, replicas, caches',
+    group: 'Help',
+    keywords: [
+      'wire',
+      'connect',
+      'how',
+      'build',
+      'autoscaling',
+      'replica',
+      'cache',
+      'queue',
+      'cdn',
+      'zones',
+    ],
+    run: a.recipes,
+  });
   push({
     id: 'help.designs',
     label: 'Your designs',

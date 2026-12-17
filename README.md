@@ -69,6 +69,22 @@ zone and zone b carries everything:
   long requests fail until a switch notices. A link between tiers can also drop for one second
   in every ten; the report plays that at the load offered now and says how much of it the design
   absorbs, since a retry or a second path is exactly what that tests.
+- **What gives out first, and what more of it buys.** The report names the part that gave out at the
+  load that missed, in every case (all up, a zone or a region lost). One button gives that part more
+  copies of itself (instances doubled, a replica added) and plays the design again, so the new limit is
+  measured, not worked out; on AWS, Azure or Google it adds what that costs a month at the load offered
+  now and per extra 1,000 rps, and names what gives out next. A part with no count (a queue) is said to
+  have none. Both go into the Markdown.
+- **Recipes: how to wire it.** For someone who does not yet know that an autoscaler is joined to what
+  it resizes by a line that carries no requests, or that a cache goes between a server and its
+  database. Eight patterns (autoscaling, read replicas, cache-aside, queue and worker, rate limiter,
+  CDN, two zones, circuit breaker), each with the steps by hand, what to watch and what it does not
+  fix. "Build it for me" makes the change on your own design: it adds to what is there, keeps your
+  settings, and is one undo. Every recipe is built on a design and played in the simulator in its
+  tests, so its text cannot promise what the engine does not do. The review now also flags an
+  autoscaler joined to nothing (or to a part with no copies to add) and a queue nothing reads, and
+  links to the recipe. Reach it from the menu, the command palette, the empty canvas, the first-visit
+  card and the review.
 - **Take it with you.** From the capacity report: the design, how much it bears in each case and
   what it costs as Markdown for a design document, and for AWS a Terraform sketch (one resource a
   part, sized as priced). The sketch parses as Terraform, but it has not been planned or applied

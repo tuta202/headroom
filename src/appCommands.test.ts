@@ -71,6 +71,7 @@ const actions = (): CommandActions => {
     examples: fn(),
     challenges: fn(),
     path: fn(),
+    recipes: fn(),
     designs: fn(),
     review: fn(),
     capacity: fn(),

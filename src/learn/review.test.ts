@@ -261,3 +261,63 @@ describe('order and shape', () => {
     expect(spof).not.toContain('db-a');
   });
 });
+
+describe('wiring that does nothing', () => {
+  const base = [n('c', 'client'), n('s', 'service')];
+
+  it('names an autoscaler joined to nothing, and points at the recipe', () => {
+    const f = reviewDesign(design([...base, n('a', 'autoscaler')], [e('c', 's')]));
+    const hit = of(f, 'autoscaler-no-target');
+    expect(hit).toHaveLength(1);
+    expect(hit[0]!.nodeIds).toEqual(['a']);
+    expect(hit[0]!.recipe).toBe('autoscaling');
+  });
+
+  it('is quiet once the autoscaler is joined to a server, flagged or not', () => {
+    for (const control of [true, false]) {
+      const f = reviewDesign(
+        design([...base, n('a', 'autoscaler')], [e('c', 's'), e('a', 's', control)]),
+      );
+      expect(of(f, 'autoscaler-no-target')).toHaveLength(0);
+      expect(of(f, 'autoscaler-unscalable-target')).toHaveLength(0);
+    }
+  });
+
+  it('names an autoscaler pointed at a part that has no copies to add', () => {
+    const f = reviewDesign(
+      design(
+        [...base, n('o', 'objectstore'), n('a', 'autoscaler')],
+        [e('c', 's'), e('s', 'o'), e('a', 'o', true)],
+      ),
+    );
+    const hit = of(f, 'autoscaler-unscalable-target');
+    expect(hit).toHaveLength(1);
+    expect(hit[0]!.nodeIds).toEqual(['a', 'o']);
+  });
+
+  it('names a queue nothing reads, and not one a worker drains', () => {
+    const lonely = reviewDesign(
+      design([...base, n('q', 'queue')], [e('c', 's'), e('s', 'q')]),
+    );
+    expect(of(lonely, 'queue-no-consumer').map((x) => x.nodeIds[0])).toEqual(['q']);
+    expect(of(lonely, 'queue-no-consumer')[0]!.recipe).toBe('queue-worker');
+    const drained = reviewDesign(
+      design(
+        [...base, n('q', 'queue'), n('w', 'worker')],
+        [e('c', 's'), e('s', 'q'), e('q', 'w')],
+      ),
+    );
+    expect(of(drained, 'queue-no-consumer')).toHaveLength(0);
+  });
+
+  it('says nothing about any shipped example', () => {
+    const wiring: RuleId[] = [
+      'autoscaler-no-target',
+      'autoscaler-unscalable-target',
+      'queue-no-consumer',
+    ];
+    for (const p of PRESETS)
+      for (const x of reviewDesign(p.topology))
+        expect(wiring.includes(x.rule), `${p.id} ${x.id}`).toBe(false);
+  });
+});
