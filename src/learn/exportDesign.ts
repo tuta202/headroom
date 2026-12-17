@@ -10,6 +10,7 @@ import type { Vendor } from '../content/vendors/types';
 import type { SimEdge, SimNode, Topology } from '../sim/types';
 import { shapeOf, type CapacityReport, type Limit } from './capacity';
 import type { Summary } from './capacityCost';
+import { perExtraThousand, type RaiseResult } from './upgrade';
 import { MODEL_LIMITS } from './modelLimits';
 
 /* ==========================================================================
@@ -41,6 +42,10 @@ export interface ExportInput {
   assumptions: Readonly<Assumptions>;
   /** ISO date the document is made on, passed in so the text stays a function of its inputs. */
   generatedOn: string;
+  /** What gave out first in each case, as the dialog words it. */
+  holdsBack?: readonly { label: string; text: string }[];
+  /** What giving that part more copies of itself bought, if it was tried. */
+  raise?: RaiseResult | null;
   /** A name for the design, if it has one. */
   title?: string;
 }
@@ -221,6 +226,50 @@ export function designMarkdown(input: ExportInput): string {
     if (shape.varies) {
       out.push(
         `Its traffic follows a pattern: ${rps(shape.baselineRps)} at the baseline, ${rps(shape.peakRps)} at the peak and ${rps(shape.meanRps)} on average over a cycle. The limit above is for steady load; it ${report.healthy.rps >= shape.peakRps ? 'reaches' : 'does not reach'} the peak.`,
+        '',
+      );
+    }
+  }
+
+  /* ---- what gives out first ---- */
+  const holds = input.holdsBack ?? [];
+  if (report && holds.length > 0) {
+    out.push('## What gives out first', '');
+    out.push(
+      'Read from the system at the lowest load that missed the objective, by the same rules as the canvas\'s "Find the problem". A fault the search injected is set aside, so what is named is what gave out among the parts that were left.',
+      '',
+    );
+    for (const h of holds) out.push(`- **${oneLine(h.label)}**: ${oneLine(h.text)}`);
+    out.push('');
+    const r = input.raise;
+    if (r) {
+      out.push(`### What more of ${oneLine(r.label)} buys`, '');
+      const was = limitText(r.before);
+      const now = limitText(r.after);
+      out.push(
+        `Played again with ${oneLine(r.label)} at ${r.what} (same objective, seed 1): the most it takes goes from ${was} to ${now}.`,
+      );
+      if (r.after.rps <= r.before.rps)
+        out.push(
+          '',
+          'More of it did not raise the limit, so something other than its count is what holds the design back.',
+        );
+      if (r.extraPerMonth !== null) {
+        const each = perExtraThousand(r);
+        out.push(
+          '',
+          `It adds ${formatMoney(Math.max(0, r.extraPerMonth))} a month at the load offered now${
+            each !== null && r.after.status !== 'beyond'
+              ? `, ${formatMoney(each)} for each extra 1,000 rps it can take`
+              : ''
+          }${vendor ? ` (${vendor.label} on-demand list prices)` : ''}.`,
+        );
+      }
+      if (r.next) out.push('', `After that, ${oneLine(r.next)}`);
+      out.push('');
+    } else {
+      out.push(
+        'Not tried: whether more of the part that gave out first would raise the limit is only known once the app has played the design with more of it.',
         '',
       );
     }

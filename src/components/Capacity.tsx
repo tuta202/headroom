@@ -28,6 +28,13 @@ import {
   type Slo,
 } from '../learn/capacity';
 import { explain } from '../learn/capacityExplain';
+import {
+  limitAfter,
+  perExtraThousand,
+  raiseFleet,
+  type Raise,
+  type RaiseResult,
+} from '../learn/upgrade';
 import { MODEL_LIMITS } from '../learn/modelLimits';
 import { resultLine, scoreWeekly, weekId, weeklyFor } from '../learn/weekly';
 import { designMarkdown } from '../learn/exportDesign';
@@ -66,6 +73,12 @@ type Phase =
   | { at: 'running'; progress: ReportProgress }
   | { at: 'done'; report: CapacityReport; design: Topology };
 
+/** What happened when the part holding the design back was given more copies. */
+type RaiseState =
+  | { at: 'idle' }
+  | { at: 'running'; nodeId: string }
+  | { at: 'done'; raise: Raise; after: Limit };
+
 /** Slice a generator across timers so the page stays responsive. */
 const SLICE_MS = 12;
 
@@ -84,6 +97,8 @@ export function Capacity({ open, onClose, topology, onShow }: CapacityProps) {
   const [phase, setPhase] = useState<Phase>({ at: 'idle' });
   const [pinned, setPinned] = useState<Summary | null>(null);
   const run = useRef(0);
+  const [raiseState, setRaiseState] = useState<RaiseState>({ at: 'idle' });
+  const raiseRun = useRef(0);
 
   useEffect(() => {
     if (!open) return;
@@ -101,7 +116,10 @@ export function Capacity({ open, onClose, topology, onShow }: CapacityProps) {
 
   // Leaving cancels a run in progress; a result is kept until the design changes.
   useEffect(() => {
-    if (!open) run.current += 1;
+    if (!open) {
+      run.current += 1;
+      raiseRun.current += 1;
+    }
   }, [open]);
 
   const worker = useRef<Worker | null>(null);
@@ -122,6 +140,8 @@ export function Capacity({ open, onClose, topology, onShow }: CapacityProps) {
 
   const start = useCallback(() => {
     const token = ++run.current;
+    raiseRun.current += 1;
+    setRaiseState({ at: 'idle' });
     const design = structuredClone(topology);
     setPhase({ at: 'running', progress: { step: 'Starting', done: 0, total: 1 } });
 
@@ -136,7 +156,7 @@ export function Capacity({ open, onClose, topology, onShow }: CapacityProps) {
           if (token !== run.current) return;
           const m = e.data;
           if (m.type === 'progress') setPhase({ at: 'running', progress: m.progress });
-          else {
+          else if (m.type === 'done') {
             setPhase({ at: 'done', report: m.report, design });
             w.terminate();
             if (worker.current === w) worker.current = null;
@@ -176,6 +196,67 @@ export function Capacity({ open, onClose, topology, onShow }: CapacityProps) {
           if (performance.now() >= until) break;
         }
         if (latest) setPhase({ at: 'running', progress: latest });
+        setTimeout(tick, 0);
+      };
+      setTimeout(tick, 0);
+    },
+    [slo],
+  );
+
+  /** Give a part more copies of itself and measure the limit again. */
+  const tryRaise = useCallback(
+    (design: Topology, nodeId: string) => {
+      const raise = raiseFleet(design, nodeId);
+      if (!raise) return;
+      const token = ++raiseRun.current;
+      setRaiseState({ at: 'running', nodeId });
+      const finish = (after: Limit) => {
+        if (token !== raiseRun.current) return;
+        setRaiseState({ at: 'done', raise, after });
+      };
+      if (typeof Worker !== 'undefined') {
+        try {
+          worker.current?.terminate();
+          const w = new Worker(new URL('../capacity.worker.ts', import.meta.url), {
+            type: 'module',
+          });
+          worker.current = w;
+          w.onmessage = (e: MessageEvent<CapacityFromWorker>) => {
+            const m = e.data;
+            if (m.type !== 'limit') return;
+            w.terminate();
+            if (worker.current === w) worker.current = null;
+            finish(m.limit);
+          };
+          w.onerror = () => {
+            w.terminate();
+            worker.current = null;
+            if (token === raiseRun.current) setRaiseState({ at: 'idle' });
+          };
+          const msg: CapacityToWorker = {
+            type: 'limit',
+            id: token,
+            design: raise.design,
+            slo,
+          };
+          w.postMessage(msg);
+          return;
+        } catch {
+          // No worker in this environment: fall through to the main thread.
+        }
+      }
+      const job = limitAfter(raise, slo);
+      const tick = () => {
+        if (token !== raiseRun.current) return;
+        const until = performance.now() + SLICE_MS;
+        for (;;) {
+          const step = job.next();
+          if (step.done) {
+            finish(step.value);
+            return;
+          }
+          if (performance.now() >= until) break;
+        }
         setTimeout(tick, 0);
       };
       setTimeout(tick, 0);
@@ -296,6 +377,8 @@ export function Capacity({ open, onClose, topology, onShow }: CapacityProps) {
                   design={phase.design}
                   pinned={pinned}
                   onPin={setPinned}
+                  raiseState={raiseState}
+                  onRaise={(nodeId) => tryRaise(phase.design, nodeId)}
                   onShow={(ids) => {
                     onShow(ids);
                     onClose();
@@ -311,6 +394,32 @@ export function Capacity({ open, onClose, topology, onShow }: CapacityProps) {
   );
 }
 
+const labelOfNode = (design: Topology, id: string): string =>
+  design.nodes.find((n) => n.id === id)?.label ?? id;
+
+/** What a measured change bought, in a sentence the reader can check against the numbers. */
+function raiseText(r: RaiseResult): string {
+  const was = describeLimit(r.before).toLowerCase();
+  const now = describeLimit(r.after).toLowerCase();
+  const money =
+    r.extraPerMonth === null
+      ? ''
+      : ` It adds ${formatMoney(Math.max(0, r.extraPerMonth))} a month at the load offered now`;
+  const each = perExtraThousand(r);
+  const per =
+    each === null || r.after.status === 'beyond'
+      ? money
+        ? '.'
+        : ''
+      : `, ${formatMoney(each)} for each extra 1,000 rps.`;
+  const gain =
+    r.after.rps > r.before.rps
+      ? `${r.label}, ${r.what}: it takes ${now} where it took ${was}.`
+      : `${r.label}, ${r.what}: it still takes ${now}, so more of it does not help; something else is the limit.`;
+  const next = r.next ? ` After that: ${r.next}` : '';
+  return `${gain}${money}${per}${next}`;
+}
+
 function clamp(n: number, lo: number, hi: number): number {
   if (!Number.isFinite(n)) return lo;
   return Math.min(hi, Math.max(lo, n));
@@ -321,12 +430,16 @@ function Result({
   design,
   pinned,
   onPin,
+  raiseState,
+  onRaise,
   onShow,
 }: {
   report: CapacityReport;
   design: Topology;
   pinned: Summary | null;
   onPin: (s: Summary | null) => void;
+  raiseState: RaiseState;
+  onRaise: (nodeId: string) => void;
   onShow: (ids: readonly string[]) => void;
 }) {
   const vendor = useVendor();
@@ -452,22 +565,6 @@ function Result({
     [week, report, weeklySummary],
   );
 
-  // The design written down, for a design document or a review.
-  const today = new Date().toISOString().slice(0, 10);
-  const markdown = useMemo(
-    () =>
-      designMarkdown({
-        topology: design,
-        vendor,
-        report,
-        cost: priced?.cost ?? null,
-        summary,
-        estimated: priced?.estimated ?? [],
-        assumptions: assume,
-        generatedOn: today,
-      }),
-    [design, vendor, report, priced, summary, assume, today],
-  );
   const terraform = useMemo(() => {
     if (vendor?.id !== 'aws') return null;
     const named = new Map(priced?.cost.nodes.map((n) => [n.nodeId, n.sizeName]));
@@ -510,6 +607,75 @@ function Result({
   );
   const room = headroom(head.rps, report.offeredRps);
   const survives = survivesZoneLoss(report);
+
+  // What gave out first in each case, for the document.
+  const holdsBack = useMemo(() => {
+    const out: { label: string; text: string }[] = [];
+    if (headWhy) out.push({ label: 'Everything up', text: headWhy.text });
+    for (const z of report.zones) {
+      const w = zoneWhy.get(z.id);
+      if (w) out.push({ label: `${z.label} down`, text: w.text });
+    }
+    for (const r of report.regions ?? []) {
+      const w = zoneWhy.get(r.id);
+      if (w) out.push({ label: `${r.label} (lost)`, text: w.text });
+    }
+    return out;
+  }, [headWhy, zoneWhy, report]);
+
+  // What giving the part that held it back more copies of itself bought,
+  // measured, with what that adds to a month at the load offered now.
+  const raiseResult = useMemo<RaiseResult | null>(() => {
+    if (raiseState.at !== 'done') return null;
+    const { raise, after } = raiseState;
+    let extra: number | null = null;
+    if (vendor && priced) {
+      const more = priceDesign(
+        raise.design.nodes,
+        vendor,
+        (node) => sizes[sizeKey(vendor.id, node.id)] ?? null,
+        report.servedAtOffered,
+        {
+          busy: report.busyAtOffered,
+          assume,
+          nodeAssume: inputs.nodes,
+          internet: internetFacing(raise.design.nodes, raise.design.edges),
+        },
+      );
+      extra = more.cost.perMonth - priced.cost.perMonth;
+    }
+    const next = explain(raise.design, after);
+    return {
+      nodeId: raise.nodeId,
+      label: raise.label,
+      what: raise.what,
+      before: report.healthy,
+      after,
+      extraPerMonth: extra,
+      next: next?.text ?? null,
+      nextNodeId: next?.nodeId ?? null,
+    };
+  }, [raiseState, vendor, priced, sizes, report, assume, inputs]);
+  const canRaise = headWhy?.nodeId ? raiseFleet(design, headWhy.nodeId) : null;
+
+  // The design written down, for a design document or a review.
+  const today = new Date().toISOString().slice(0, 10);
+  const markdown = useMemo(
+    () =>
+      designMarkdown({
+        topology: design,
+        vendor,
+        report,
+        cost: priced?.cost ?? null,
+        summary,
+        estimated: priced?.estimated ?? [],
+        assumptions: assume,
+        generatedOn: today,
+        holdsBack,
+        raise: raiseResult,
+      }),
+    [design, vendor, report, priced, summary, assume, today, holdsBack, raiseResult],
+  );
 
   return (
     <section className="cp-result" aria-label="Result">
@@ -559,6 +725,55 @@ function Result({
           </p>
         )}
       </div>
+
+      {headWhy?.nodeId && (
+        <div className="cp-block">
+          <h3 className="rv-group-title">What more of it buys</h3>
+          {!canRaise ? (
+            <p className="cp-sub">
+              {labelOfNode(design, headWhy.nodeId)} has no count of copies to raise
+              here, so the change is in how it is set up, not in how many of it there
+              are.
+            </p>
+          ) : raiseState.at === 'idle' ? (
+            <>
+              <p className="cp-sub">
+                Give {canRaise.label} more of itself ({canRaise.what}), play the design
+                again, and see what that buys and what it adds to a month.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => onRaise(headWhy.nodeId!)}
+              >
+                Try it: {canRaise.what}
+              </button>
+            </>
+          ) : raiseState.at === 'running' ? (
+            <p className="cp-progress" role="status">
+              Playing the design with more of {canRaise.label}…
+            </p>
+          ) : (
+            raiseResult && (
+              <p className="cp-sub" role="status">
+                {raiseText(raiseResult)}
+                {raiseResult.nextNodeId && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => onShow([raiseResult.nextNodeId!])}
+                    >
+                      Show what is next
+                    </button>
+                  </>
+                )}
+              </p>
+            )
+          )}
+        </div>
+      )}
 
       {report.zones.length > 0 && (
         <div className="cp-block">

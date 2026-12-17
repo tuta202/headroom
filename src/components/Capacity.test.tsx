@@ -178,6 +178,39 @@ describe('the capacity dialog', () => {
     expect(written[2]).toContain('## What it costs on AWS');
   });
 
+  it('names what gives out first, tries more of it, and writes both into the Markdown', async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: (t: string) => (written.push(t), Promise.resolve()) },
+    });
+    mount({ topology: topo('single-server') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    expect(text()).toContain('What more of it buys');
+    await act(async () => button('Copy as Markdown')!.click());
+    expect(written[0]).toContain('## What gives out first');
+    expect(written[0]).toContain('Not tried');
+    await act(async () => button('Try it: 1 instance to 2')!.click());
+    await until(() => /it takes [\d,]+ rps where it took/.test(text()));
+    await until(() => button('Copy as Markdown') !== undefined);
+    await act(async () => button('Copy as Markdown')!.click());
+    expect(written[1]).toContain('### What more of');
+    expect(written[1]).toMatch(/the most it takes goes from [\d,]+ rps to [\d,]+ rps/);
+    expect(written[1]).not.toContain('Not tried');
+  });
+
+  it('says what more of the part costs a month, once a cloud is chosen', async () => {
+    mount({ topology: topo('single-server') });
+    await act(async () => button('Work it out')!.click());
+    await until(() => document.querySelector('.cp-result') !== null);
+    await act(async () => button('Price it on AWS')!.click());
+    await until(() => button('Try it: 1 instance to 2') !== undefined);
+    await act(async () => button('Try it: 1 instance to 2')!.click());
+    await until(() => /It adds \$[\d,.]+ a month at the load offered now/.test(text()));
+    expect(text()).toMatch(/for each extra 1,000 rps/);
+  });
+
   it('pins a result and compares the next one with it', async () => {
     mount({ topology: topo('multi-az') });
     await act(async () => button('Work it out')!.click());

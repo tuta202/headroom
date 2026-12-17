@@ -1,6 +1,7 @@
-import { capacityReport } from './learn/capacity';
+import { capacityReport, findLimit } from './learn/capacity';
 import type {
   CapacityReport,
+  Limit,
   ReportProgress,
   SearchOptions,
   Slo,
@@ -13,11 +14,13 @@ import type { Topology } from './sim/types';
 
 export type CapacityToWorker =
   | { type: 'start'; id: number; design: Topology; slo: Slo; opts?: SearchOptions }
+  | { type: 'limit'; id: number; design: Topology; slo: Slo; opts?: SearchOptions }
   | { type: 'stop' };
 
 export type CapacityFromWorker =
   | { type: 'progress'; id: number; progress: ReportProgress }
-  | { type: 'done'; id: number; report: CapacityReport };
+  | { type: 'done'; id: number; report: CapacityReport }
+  | { type: 'limit'; id: number; limit: Limit };
 
 const SLICE_MS = 30;
 const PROGRESS_EVERY_MS = 100;
@@ -34,7 +37,10 @@ scope.onmessage = (e) => {
     stopped = true;
     return;
   }
-  const job = capacityReport(msg.design, msg.slo, msg.opts);
+  const job: Generator<unknown, unknown, void> =
+    msg.type === 'limit'
+      ? findLimit(msg.design, msg.slo, msg.opts)
+      : capacityReport(msg.design, msg.slo, msg.opts);
   stopped = false;
   let last = -Infinity;
   const slice = () => {
@@ -44,13 +50,25 @@ scope.onmessage = (e) => {
       const step = job.next();
       if (step.done) {
         stopped = true;
-        scope.postMessage({ type: 'done', id: msg.id, report: step.value });
+        if (msg.type === 'limit')
+          scope.postMessage({ type: 'limit', id: msg.id, limit: step.value as Limit });
+        else
+          scope.postMessage({
+            type: 'done',
+            id: msg.id,
+            report: step.value as CapacityReport,
+          });
         return;
       }
       const now = performance.now();
       if (now - last >= PROGRESS_EVERY_MS) {
         last = now;
-        scope.postMessage({ type: 'progress', id: msg.id, progress: step.value });
+        if (msg.type === 'start')
+          scope.postMessage({
+            type: 'progress',
+            id: msg.id,
+            progress: step.value as ReportProgress,
+          });
       }
       if (now - t0 >= SLICE_MS) break;
     }
