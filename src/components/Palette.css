@@ -719,9 +719,14 @@
   opacity: 0.5;
 }
 
-.pal-row[data-fit]:hover,
 .pal-row[data-fit]:focus-visible {
   opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pal-row[data-fit]:hover {
+    opacity: 1;
+  }
 }
 
 .pal-fit {
