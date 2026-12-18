@@ -124,7 +124,7 @@ import {
 } from './present';
 import { pinRun, trailingWindow } from './components/pinnedRun';
 import type { CanvasMenuActions } from './components/CanvasMenu';
-import type { CanvasMenuApi } from './components/Canvas';
+import type { CanvasMenuApi, WireFocus } from './components/Canvas';
 import type { CanvasMenuRequest } from './components/contextMenuItems';
 import {
   NOTE_DEFAULT_WIDTH,
@@ -3029,6 +3029,7 @@ export default function App() {
   );
   const menuSeq = useRef(0);
   const menuApiRef = useRef<CanvasMenuApi | null>(null);
+  const [wireFocus, setWireFocus] = useState<WireFocus | null>(null);
   const handleCanvasMenu = useCallback((req: CanvasMenuRequest | null) => {
     menuSeq.current += 1;
     setMenu(req ? { req, seq: menuSeq.current } : null);
@@ -3399,6 +3400,13 @@ export default function App() {
     toastSeq.current += 1;
     setToast({ text, id: toastSeq.current });
   }, []);
+
+  // With the rail closed (a phone's Build tab, a narrow window) the marks
+  // cannot be seen, so say where they are. Once per question.
+  const wireFocusKey = wireFocus ? `${wireFocus.nodeId}:${wireFocus.end}` : null;
+  useEffect(() => {
+    if (wireFocusKey && !libraryOpen) say('Open Build to see what fits.');
+  }, [wireFocusKey, libraryOpen, say]);
 
   /** A recipe built on the reader's design: one undoable step, and the new parts selected. */
   const handleApplyRecipe = useCallback(
@@ -5918,6 +5926,7 @@ export default function App() {
               onMoveStart={handleMoveStart}
               onMoveEnd={handleMoveEnd}
               onConnect={handleConnect}
+              onWireFocus={setWireFocus}
               onDeleteSelection={handleDeleteSelection}
               onDropNode={handleDropNode}
               onRename={handleRename}
@@ -6248,6 +6257,7 @@ export default function App() {
             onAdd={handlePaletteAdd}
             onAddAnnotation={handlePaletteAnnotation}
             armedTool={armedTool}
+            wireFocus={wireFocus}
           />
           <PanelResizer
             edge="left"

@@ -384,6 +384,14 @@ export interface Viewport {
  */
 export type SparkData = ReadonlyMap<string, ArrayLike<number>>;
 
+export interface WireFocus {
+  nodeId: string;
+  kind: NodeKind;
+  label: string;
+  /** `in` is the Fed by end, `out` is the Sends to end. */
+  end: 'in' | 'out';
+}
+
 export interface CanvasProps {
   topology: Topology;
   snapshot: SimSnapshot | null;
@@ -626,6 +634,13 @@ export interface CanvasProps {
   onClipboardWrite?: (text: string) => void;
   /** Filled by the canvas with what the context menu asks of it. */
   menuApiRef?: MutableRefObject<CanvasMenuApi | null>;
+  /**
+   * Which end of which part the user has clicked to ask "what goes here?".
+   * Null when nothing is asked. The palette reads it to mark the kinds that
+   * fit; the canvas clears it on any other click, Esc, or a change in the
+   * set of parts.
+   */
+  onWireFocus?: (focus: WireFocus | null) => void;
   /**
    * A node to point at: a ring and a "Here" tag around it, drawn above the
    * nodes and never hit-tested. Set by the shell's "Find the problem", and
@@ -4227,6 +4242,7 @@ export default function Canvas({
   onContextMenu,
   onClipboardWrite,
   menuApiRef,
+  onWireFocus,
 }: CanvasProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
@@ -4334,8 +4350,60 @@ export default function Canvas({
    * survives across pointer gestures.
    */
   const [pendingLink, setPendingLink] = useState<string | null>(null);
+  /** An input port that was clicked to ask what could feed it. */
+  const [inFocus, setInFocus] = useState<string | null>(null);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [dropHint, setDropHint] = useState(false);
+
+  /* The question the palette answers: which dot was clicked. A click-armed
+     output dot and a clicked input dot are the same kind of thing. */
+  const focusEnd: 'in' | 'out' | null =
+    pendingLink !== null ? 'out' : inFocus !== null ? 'in' : null;
+  const focusId = pendingLink ?? inFocus;
+  const focusNode =
+    focusId !== null ? topology.nodes.find((n) => n.id === focusId) : undefined;
+  const focusKind = focusNode?.kind;
+  const focusLabel = focusNode?.label;
+  useEffect(() => {
+    if (!onWireFocus) return;
+    if (focusId && focusEnd && focusKind && focusLabel !== undefined)
+      onWireFocus({
+        nodeId: focusId,
+        kind: focusKind,
+        label: focusLabel,
+        end: focusEnd,
+      });
+    else onWireFocus(null);
+  }, [onWireFocus, focusId, focusEnd, focusKind, focusLabel]);
+  useEffect(() => () => onWireFocus?.(null), [onWireFocus]);
+  // Adding, removing or pasting a part ends the question, and so does a part
+  // vanishing from under it.
+  const nodeCount = topology.nodes.length;
+  const lastCount = useRef(nodeCount);
+  useEffect(() => {
+    if (lastCount.current !== nodeCount) {
+      lastCount.current = nodeCount;
+      setInFocus(null);
+      setPendingLink(null);
+    }
+  }, [nodeCount]);
+  // Same id, different part (an example swapped in under it): not the same
+  // question any more.
+  const focusSeen = useRef<{ id: string; kind: NodeKind } | null>(null);
+  useEffect(() => {
+    const prev = focusSeen.current;
+    focusSeen.current = focusId && focusKind ? { id: focusId, kind: focusKind } : null;
+    if (prev && focusId === prev.id && focusKind && focusKind !== prev.kind) {
+      setInFocus(null);
+      setPendingLink(null);
+    }
+  }, [focusId, focusKind]);
+  useEffect(() => {
+    if (focusId && !focusNode) {
+      setInFocus(null);
+      setPendingLink(null);
+    }
+  }, [focusId, focusNode]);
 
   /* ---------------- annotation tools & editors ---------------- */
 
@@ -5212,6 +5280,7 @@ export default function Canvas({
         case 'port-out':
           p.mode = 'link';
           setPendingLink(null);
+          setInFocus(null);
           setLink({ from: p.hit.id!, x: p.worldX, y: p.worldY, over: null });
           break;
 
@@ -5577,6 +5646,11 @@ export default function Canvas({
         if (pendingLink !== null) {
           const from = pendingLink;
           setPendingLink(null);
+          // The same dot again is a toggle: it puts the question away.
+          if (p.hit.kind === 'port-out' && p.hit.id === from) {
+            cancelGesture();
+            return;
+          }
           let target: string | null = null;
           if (
             p.hit.kind === 'node' ||
@@ -5603,6 +5677,10 @@ export default function Canvas({
           return;
         }
 
+        // Any click that is not on an input dot puts a standing "what feeds
+        // this?" question away; an input dot below replaces or toggles it.
+        if (p.hit.kind !== 'port-in') setInFocus(null);
+
         switch (p.hit.kind) {
           case 'edge-delete':
             if (p.hit.id) {
@@ -5626,9 +5704,13 @@ export default function Canvas({
             break;
 
           case 'port-in':
-            // An input port click selects its node; there is nothing to arm
-            // from an input.
-            if (p.hit.id) selectOne(p.hit.id, additive);
+            // An input dot asks "what could feed this?": the palette marks
+            // the kinds that fit. Clicking the same dot again puts it away.
+            // It does not select, so the Inspector does not jump.
+            if (p.hit.id) {
+              const id = p.hit.id;
+              setInFocus((cur) => (cur === id ? null : id));
+            }
             break;
 
           case 'note':
@@ -5931,6 +6013,7 @@ export default function Canvas({
         // annotation tool AND the selection.
         if (pendingRef.current) cancelGesture();
         setPendingLink(null);
+        setInFocus(null);
         setLink(null);
         setMarquee(null);
         setTool(null);

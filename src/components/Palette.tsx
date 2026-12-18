@@ -17,6 +17,8 @@ import { nameFor, shortNameFor } from '../content/vendors/lookup';
 import type { Vendor } from '../content/vendors/types';
 import { ANN_DND_MIME } from './annotationLayout';
 import { rovingIndex } from './roving';
+import { candidateFor } from '../learn/wiring';
+import type { WireFocus } from './Canvas';
 import './Palette.css';
 
 /* ------------------------------------------------------------------ *
@@ -183,6 +185,12 @@ export interface PaletteProps {
    * evidence and the student who looks back at the rail sees nothing.
    */
   armedTool?: AnnotationTool | null;
+  /**
+   * A dot the user clicked on the canvas. Rows are marked, never hidden or
+   * reordered: the ones seen wired that way in the examples stand out, the
+   * rest dim, and every row still adds its part.
+   */
+  wireFocus?: WireFocus | null;
 }
 
 /* ------------------------------------------------------------------ *
@@ -322,7 +330,12 @@ function handleAnnDragStart(event: DragEvent<HTMLButtonElement>, tool: Annotatio
   startCarry(event);
 }
 
-export function Palette({ onAdd, onAddAnnotation, armedTool }: PaletteProps) {
+export function Palette({
+  onAdd,
+  onAddAnnotation,
+  armedTool,
+  wireFocus = null,
+}: PaletteProps) {
   /**
    * Whether the explanations are on. With them off, the rows open no card
    * and fall back to a plain `title`.
@@ -454,6 +467,17 @@ export function Palette({ onAdd, onAddAnnotation, armedTool }: PaletteProps) {
     [onAdd],
   );
 
+  const fitOf = (kind: NodeKind) =>
+    wireFocus ? candidateFor(wireFocus.kind, wireFocus.end, kind) : null;
+  const fitTitle = (kind: NodeKind): string | undefined => {
+    const f = fitOf(kind);
+    // With the card on, a fitting row is explained by its mark and badge; only
+    // the rows that break or do nothing need their reason in a tooltip.
+    if (f)
+      return f.fit === 'breaks' || f.fit === 'idle' || !hintsOn ? f.why : undefined;
+    return hintsOn ? undefined : KIND_HINT[kind];
+  };
+
   const rowKeys: string[] = groups.flatMap((g) => g.kinds as string[]);
   if (onAddAnnotation) for (const r of ANN_ROWS) rowKeys.push(r.tool);
   const tabRow = active !== null && rowKeys.includes(active) ? active : rowKeys[0];
@@ -533,6 +557,22 @@ export function Palette({ onAdd, onAddAnnotation, armedTool }: PaletteProps) {
             )}
           </div>
 
+          {wireFocus && (
+            <p className="pal-focus" role="status">
+              <span className="pal-focus-title">
+                {wireFocus.end === 'out' ? 'Sends to' : 'Fed by'} {'\u201c'}
+                {wireFocus.label}
+                {'\u201d'}
+              </span>
+              <span className="pal-focus-note">
+                {wireFocus.kind === 'autoscaler' && wireFocus.end === 'out'
+                  ? 'Highlighted: parts it can resize.'
+                  : 'Highlighted: seen in the examples.'}{' '}
+                Dimmed rows still work. Click the dot again to clear.
+              </span>
+            </p>
+          )}
+
           {/* The count is announced, not just shown: a filter that silently
               empties the list leaves a screen reader user with no idea it
               did anything. */}
@@ -576,6 +616,7 @@ export function Palette({ onAdd, onAddAnnotation, armedTool }: PaletteProps) {
                       <button
                         type="button"
                         className="pal-row"
+                        data-fit={fitOf(kind)?.fit}
                         /* Drives the chip's colour trio in Palette.css. This
                          is the same `data-kind` contract the canvas uses,
                          so a kind is coloured by one rule per surface
@@ -595,7 +636,7 @@ export function Palette({ onAdd, onAddAnnotation, armedTool }: PaletteProps) {
                           onAdd(kind);
                         }}
                         onKeyDown={(e) => onRowKeyDown(e, kind)}
-                        title={hintsOn ? undefined : KIND_HINT[kind]}
+                        title={fitTitle(kind)}
                       >
                         <span className="pal-glyph">
                           <Glyph kind={kind} />
@@ -614,6 +655,27 @@ export function Palette({ onAdd, onAddAnnotation, armedTool }: PaletteProps) {
                             </span>
                           )}
                         </span>
+                        {(() => {
+                          const f = fitOf(kind);
+                          if (!f) return null;
+                          if (f.fit === 'seen' && f.count > 0)
+                            return (
+                              <span className="pal-fit">
+                                <span aria-hidden="true">{f.count}</span>
+                                <span className="sr-only">
+                                  {' '}
+                                  {f.count === 1 ? '1 example' : `${f.count} examples`}
+                                </span>
+                              </span>
+                            );
+                          if (f.fit === 'seen')
+                            return <span className="pal-fit">can resize</span>;
+                          if (f.fit === 'breaks')
+                            return <span className="pal-fit">fails</span>;
+                          if (f.fit === 'idle')
+                            return <span className="pal-fit">no effect</span>;
+                          return null;
+                        })()}
                       </button>
                     </li>
                   ))}

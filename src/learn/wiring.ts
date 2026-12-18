@@ -121,3 +121,23 @@ function rank(other: (key: string) => string | null, max: number): NodeKind[] {
 export function examplesUsing(kind: NodeKind): number {
   return PRESETS.filter((p) => p.topology.nodes.some((n) => n.kind === kind)).length;
 }
+
+export interface Candidate extends Wiring {
+  /** In how many shipped examples this pair is wired. 0 when none. */
+  count: number;
+}
+
+/**
+ * How a candidate kind fits the open end of a part. For the Sends to end
+ * (`out`) the part is the sender and the candidate receives; for the Fed by
+ * end (`in`) the candidate is the sender.
+ */
+export function candidateFor(
+  kind: NodeKind,
+  end: 'in' | 'out',
+  other: NodeKind,
+): Candidate {
+  const [from, to] = end === 'out' ? [kind, other] : [other, kind];
+  const w = wiringBetween(from, to);
+  return { ...w, count: seen().get(`${from}>${to}`)?.count ?? 0 };
+}

@@ -673,3 +673,61 @@
 .pal-card-more {
   margin: var(--sp-2) 0 0;
 }
+
+/* --------------------------------------------------------------------------
+   Wire focus: a dot was clicked on the canvas. Rows are marked in place and
+   never hidden or reordered, so the list keeps its shape and every row still
+   adds its part.
+   -------------------------------------------------------------------------- */
+
+.pal-focus {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 var(--sp-4) var(--sp-3);
+  padding: var(--sp-3);
+  border-left: 3px solid var(--accent, currentColor);
+  background: var(--surface-2, transparent);
+  font-size: var(--fs-sm, 12px);
+}
+
+.pal-focus-title {
+  font-weight: 600;
+}
+
+.pal-focus-note {
+  opacity: 0.8;
+}
+
+.pal-row[data-fit] {
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.pal-row[data-fit='seen'] {
+  background: color-mix(in srgb, var(--accent, currentColor) 12%, transparent);
+  font-weight: 600;
+}
+
+.pal-row[data-fit='unseen'] {
+  opacity: 0.7;
+}
+
+.pal-row[data-fit='breaks'],
+.pal-row[data-fit='idle'] {
+  opacity: 0.5;
+}
+
+.pal-row[data-fit]:hover,
+.pal-row[data-fit]:focus-visible {
+  opacity: 1;
+}
+
+.pal-fit {
+  margin-left: auto;
+  font-size: var(--fs-sm, 12px);
+  font-weight: 400;
+  white-space: nowrap;
+  opacity: 0.8;
+}
