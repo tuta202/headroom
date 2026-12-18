@@ -791,6 +791,19 @@
   stroke-width: 2;
 }
 
+/* A pair no shipped example wires. Allowed, so not faded; dashed and neutral so
+   it reads as "check this", not as a yes. */
+.cv-node.is-link-unusual .cv-node-body {
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+/* A pair that breaks requests or does nothing (see learn/wiring.ts). Still
+   droppable, so it recedes less than a wire that cannot be made at all. */
+.cv-node.is-link-poor {
+  opacity: 0.55;
+}
+
 /* The one node the release will actually connect to: same green, thicker,
    plus its input port lit, so the commit point is never in doubt. */
 .cv-node.is-link-target .cv-node-body {

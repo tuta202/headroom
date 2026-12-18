@@ -61,6 +61,8 @@ export interface KindIntro {
   example: string;
   /** When you would reach for it, as a full sentence. */
   useWhen: string;
+  /** How it is wired, for the few kinds where the wiring is not obvious. */
+  wire?: string;
 }
 
 export const GLOSSARY: GlossaryEntry[] = [
@@ -566,6 +568,7 @@ export const GLOSSARY: GlossaryEntry[] = [
       example: 'RabbitMQ or Amazon SQS.',
       useWhen:
         'The work can happen a little later, like sending an email, or you need to soak up sudden spikes.',
+      wire: 'Draw a line from the part that sends work into it, and another from it to a worker that reads it. With no reader, work goes in and stays.',
     },
     aliases: ['message queue', 'buffer'],
     see: ['worker', 'backlog', 'async'],
@@ -590,6 +593,7 @@ export const GLOSSARY: GlossaryEntry[] = [
       example: 'A Celery or Sidekiq worker process.',
       useWhen:
         'Paired with a queue, for slow jobs nobody should wait on, like resizing photos.',
+      wire: 'Draw a line from a queue to it: a worker takes work off the queue at its own pace, and the queue is what holds a burst.',
     },
     see: ['queue', 'backlog'],
   },
@@ -642,6 +646,7 @@ export const GLOSSARY: GlossaryEntry[] = [
       example: 'AWS Auto Scaling groups, or the Kubernetes Horizontal Pod Autoscaler.',
       useWhen:
         'Traffic rises and falls through the day, and you only want to pay for the machines you need.',
+      wire: 'Draw a line from it to the one part it should resize. The line carries no requests; it only says which part it watches.',
     },
     see: ['instances', 'utilisation', 'warmup'],
   },
@@ -1023,6 +1028,7 @@ export const GLOSSARY: GlossaryEntry[] = [
       example: 'The Unix cron tool, or Kubernetes CronJobs.',
       useWhen:
         'Something must happen on a schedule, like nightly reports, clean-ups or billing.',
+      wire: 'Draw a line out of it to what it should start. It takes no requests, so nothing should be sent into it.',
     },
     aliases: ['scheduled job', 'batch job'],
     see: ['backlog', 'queue'],

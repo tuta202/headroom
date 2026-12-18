@@ -266,6 +266,52 @@ export const EXAMPLE_TASKS: readonly ExampleTask[] = [
       'At 90% the origin saw about 40 requests a second. At 50% it saw about 200 and about a fifth failed. The edge was doing most of the work.',
   },
   {
+    presetId: 'edge-compute',
+    goal: 'See how much traffic an edge function answers before it reaches your server.',
+    steps: [
+      {
+        text: 'Select Edge function and lower Answered at the edge from 60% to 0%.',
+        field: 'Answered at the edge',
+        when: [below(setting('edge', 'edgeShare'), 0.05)],
+        action: { kind: 'select', node: 'edge' },
+        ring: 'edge',
+        figs: [
+          fig(setting('edge', 'edgeShare'), 'answered at the edge'),
+          fig(waiting('origin'), 'Origin waiting'),
+        ],
+      },
+      {
+        text: 'Watch Origin Server fill up and turn requests away.',
+        when: [
+          below(setting('edge', 'edgeShare'), 0.05),
+          atLeast(turnedAway('origin'), 10),
+        ],
+        holdMs: HOLD,
+        ring: 'origin',
+        figs: [
+          fig(waiting('origin'), 'Origin waiting'),
+          fig(turnedAway('origin'), 'Origin turned away'),
+          FIG_FAILING,
+        ],
+      },
+      {
+        text: 'Set Answered at the edge back to 60%.',
+        field: 'Answered at the edge',
+        when: [atLeast(setting('edge', 'edgeShare'), 0.6), below(FAILING, 0.01)],
+        holdMs: HOLD,
+        action: { kind: 'select', node: 'edge' },
+        ring: 'edge',
+        figs: [
+          fig(setting('edge', 'edgeShare'), 'answered at the edge'),
+          FIG_P99,
+          FIG_FAILING,
+        ],
+      },
+    ],
+    learned:
+      'At 60% the origin saw about 120 requests a second and nothing failed. At 0% it saw about 295, more than its 6 slots could finish, and about a third failed.',
+  },
+  {
     presetId: 'async-workers',
     goal: 'Watch a backlog grow when the workers fall behind.',
     steps: [

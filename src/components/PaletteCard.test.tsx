@@ -98,6 +98,29 @@ describe('the palette card', () => {
     expect(card()).toBeNull();
   });
 
+  it('says how to wire the kinds where it is not obvious, and how thin its evidence is', () => {
+    const open = (kind: NodeKind) => {
+      const r = row(kind);
+      fire(r, 'pointerover', 'mouse');
+      act(() => vi.advanceTimersByTime(450));
+      const text = card()?.textContent ?? '';
+      fire(r, 'pointerout', 'mouse');
+      act(() => vi.advanceTimersByTime(200));
+      return text;
+    };
+    const scaler = open('autoscaler');
+    expect(scaler).toContain(
+      'How to wire it: Draw a line from it to the one part it should resize',
+    );
+    expect(scaler).toMatch(/Counted from: 1 built-in example, so this list is short/);
+    expect(open('cron')).toContain('How to wire it: Draw a line out of it');
+    expect(open('queue')).toContain('a worker that reads it');
+    // a kind with plain wiring has no such line
+    expect(open('cache')).not.toContain('How to wire it');
+    expect(open('service')).toMatch(/Counted from: \d\d built-in examples/);
+    expect(open('service')).not.toContain('so this list is short');
+  });
+
   it('leaves a click adding the component, and closes for it', () => {
     const r = row('cache');
     fire(r, 'pointerover', 'mouse'); // React builds pointerenter from it

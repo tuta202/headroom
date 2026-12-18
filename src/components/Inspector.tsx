@@ -2227,10 +2227,13 @@ function BoxKey({
   kind,
   stats,
   cfg,
+  watchedName,
 }: {
   kind: NodeKind;
   stats: NodeStats;
   cfg: NodeConfig;
+  /** An autoscaler's card says "of <part>"; the key says the same. */
+  watchedName?: string;
 }) {
   const r = readoutFor(kind, stats, cfg);
   const rows: { label: string; id: string; short: string }[] = [];
@@ -2249,7 +2252,9 @@ function BoxKey({
           <div key={row.label} className="ins-box-key-row">
             <dt>
               <Term id={row.id} bare>
-                {row.label}
+                {kind === 'autoscaler' && row.label === 'watching' && watchedName
+                  ? `of ${watchedName}`
+                  : row.label}
               </Term>
             </dt>
             <dd>{row.short}</dd>
@@ -2897,6 +2902,8 @@ export interface InspectorProps {
    * the broker's group order. Without it the groups are numbered instead.
    */
   readers?: readonly string[];
+  /** Autoscaler only: the name of the part it is joined to, so the panel can say it and not an id. */
+  watchedName?: string;
   /** A selected section, shown when no component is selected. */
   zone?: InspectorZone;
 }
@@ -2934,6 +2941,7 @@ export function Inspector({
   onCopy,
   loop,
   readers,
+  watchedName,
   zone,
 }: InspectorProps) {
   /**
@@ -3070,6 +3078,7 @@ export function Inspector({
       onCopy={onCopy}
       loop={loop}
       readers={readers}
+      watchedName={watchedName}
     />
   );
 }
@@ -3100,11 +3109,12 @@ export function Inspector({
  * acted and the machines are booting", and "it is waiting out its cooldown",
  * and each of those is a real lesson about why real autoscalers lag.
  */
-function AutoscalerPanel({ stats }: { stats: NodeStats }) {
+function AutoscalerPanel({ stats, name }: { stats: NodeStats; name?: string }) {
   const phase = stats.scalePhase;
   if (!phase) return null;
 
-  const watching = stats.watchedId;
+  const wired = stats.watchedId || name;
+  const watching = name ?? stats.watchedId;
   const have = stats.watchedInstances ?? 0;
   const want = stats.targetInstances ?? have;
   const booting = stats.pendingInstances ?? 0;
@@ -3123,7 +3133,7 @@ function AutoscalerPanel({ stats }: { stats: NodeStats }) {
           ? `Just acted. It will not act again for ${secs}s.`
           : 'Holding steady. Load does not call for a change.';
 
-  if (!watching) {
+  if (!wired) {
     return (
       <Section title="What it is doing">
         <p className="ins-blurb">
@@ -3604,6 +3614,7 @@ function SingleInspector({
   onCopy,
   loop,
   readers,
+  watchedName,
 }: {
   node: SimNode;
   stats: NodeStats | null;
@@ -3617,6 +3628,7 @@ function SingleInspector({
   onCopy?: () => void;
   loop?: InspectorLoop;
   readers?: readonly string[];
+  watchedName?: string;
 }) {
   const fields = shownFields(node.kind, node.config);
   const cfg = node.config;
@@ -3753,7 +3765,9 @@ function SingleInspector({
             and nothing at all for the kinds whose own panel below carries
             the reading. See VitalsMeter. */}
         {stats ? <VitalsMeter kind={node.kind} stats={stats} cfg={cfg} /> : null}
-        {stats ? <BoxKey kind={node.kind} stats={stats} cfg={cfg} /> : null}
+        {stats ? (
+          <BoxKey kind={node.kind} stats={stats} cfg={cfg} watchedName={watchedName} />
+        ) : null}
 
         {/* WHAT THIS COMPONENT IS MADE OF.
 
@@ -3761,7 +3775,9 @@ function SingleInspector({
             it is the reading that explains the meter. A shard's 17% average
             means something completely different once you can see one
             partition pinned at 100% underneath it. */}
-        {stats && node.kind === 'autoscaler' && <AutoscalerPanel stats={stats} />}
+        {stats && node.kind === 'autoscaler' && (
+          <AutoscalerPanel stats={stats} name={watchedName} />
+        )}
         {stats && node.kind === 'queue' && <QueuePanel stats={stats} />}
         {stats && node.kind === 'cron' && <CronPanel stats={stats} />}
         {stats && node.kind === 'region' && <RegionPanel stats={stats} />}

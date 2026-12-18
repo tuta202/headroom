@@ -68,6 +68,7 @@ export const LEARNING_PATH: readonly PathTrack[] = [
     steps: [
       ex('cache-aside', 'See how the database only feels the reads the cache misses.'),
       ex('cdn-origin', 'See how much traffic an edge cache keeps away from you.'),
+      ex('edge-compute', 'See requests answered at the edge before they reach you.'),
       ch('keep-it-warm', "Size a database for the cache's misses, not the whole load."),
       ch(
         'not-everyones-problem',

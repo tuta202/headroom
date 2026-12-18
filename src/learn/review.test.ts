@@ -310,11 +310,29 @@ describe('wiring that does nothing', () => {
     expect(of(drained, 'queue-no-consumer')).toHaveLength(0);
   });
 
+  it('names a wire into something that takes no requests', () => {
+    for (const kind of ['autoscaler', 'cron'] as const) {
+      const f = reviewDesign(
+        design([...base, n('x', kind)], [e('c', 's'), e('s', 'x')]),
+      );
+      const hit = of(f, 'wired-into-source');
+      expect(hit, kind).toHaveLength(1);
+      expect(hit[0]!.severity).toBe('high');
+      expect(hit[0]!.nodeIds).toEqual(['s', 'x']);
+    }
+    // a wire out of them is the normal direction
+    const ok = reviewDesign(
+      design([...base, n('x', 'cron')], [e('c', 's'), e('x', 's')]),
+    );
+    expect(of(ok, 'wired-into-source')).toHaveLength(0);
+  });
+
   it('says nothing about any shipped example', () => {
     const wiring: RuleId[] = [
       'autoscaler-no-target',
       'autoscaler-unscalable-target',
       'queue-no-consumer',
+      'wired-into-source',
     ];
     for (const p of PRESETS)
       for (const x of reviewDesign(p.topology))

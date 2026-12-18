@@ -18,6 +18,7 @@ import type { NodeKind } from '../sim/types';
 import { GLOSSARY_BY_ID } from '../content/glossary';
 import { KIND_NAME, KIND_TERM } from './nodeVisuals';
 import { openGlossaryEntry } from './Tooltip';
+import { examplesUsing, usuallyReceivesFrom, usuallySendsTo } from '../learn/wiring';
 
 /* ------------------------------------------------------------------ *
  * The palette's "what is this?" card.
@@ -396,6 +397,40 @@ export function usePaletteCard(
                 {intro.useWhen}
               </p>
             </div>
+            {intro.wire && (
+              <p className="pal-card-line">
+                <span className="pal-card-k">How to wire it: </span>
+                {intro.wire}
+              </p>
+            )}
+            {(() => {
+              const from = usuallyReceivesFrom(open.kind);
+              const to = usuallySendsTo(open.kind);
+              const names = (ks: readonly NodeKind[]) =>
+                ks.map((k) => KIND_NAME[k]).join(', ');
+              return (
+                <div>
+                  {from.length > 0 && (
+                    <p className="pal-card-line">
+                      <span className="pal-card-k">Fed by: </span>
+                      {names(from)}
+                    </p>
+                  )}
+                  {to.length > 0 && (
+                    <p className="pal-card-line">
+                      <span className="pal-card-k">Sends to: </span>
+                      {names(to)}
+                    </p>
+                  )}
+                  <p className="pal-card-line">
+                    <span className="pal-card-k">Counted from: </span>
+                    {examplesUsing(open.kind)} built-in{' '}
+                    {examplesUsing(open.kind) === 1 ? 'example' : 'examples'}
+                    {examplesUsing(open.kind) < 3 ? ', so this list is short' : ''}
+                  </p>
+                </div>
+              );
+            })()}
             <p className="pal-card-more">
               <button
                 ref={learnRef}

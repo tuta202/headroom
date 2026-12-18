@@ -50,6 +50,7 @@ export type RuleId =
   | 'autoscaler-no-target'
   | 'autoscaler-unscalable-target'
   | 'queue-no-consumer'
+  | 'wired-into-source'
   | 'queue-without-dead-letter'
   | 'write-behind'
   | 'disconnected';
@@ -318,6 +319,30 @@ export function reviewDesign(t: Topology): Finding[] {
         fix: 'Give the buffered writes room to wait for the store, and watch lost writes, not the error rate.',
       });
     }
+  }
+
+  /* ---- a request sent to something that takes none ---- */
+  for (const e of t.edges) {
+    const to = byId.get(e.to);
+    const from = byId.get(e.from);
+    if (!to || !from || (to.kind !== 'autoscaler' && to.kind !== 'cron')) continue;
+    out.push({
+      id: `wired-into-source:${e.id}`,
+      rule: 'wired-into-source',
+      severity: 'high',
+      pillar: 'Reliability',
+      nodeIds: [from.id, to.id],
+      title: `${from.label} sends requests to ${to.label}, which takes none`,
+      detail:
+        to.kind === 'cron'
+          ? `${to.label} only starts work on a schedule. Every request sent into it fails with nowhere to go.`
+          : `${to.label} only resizes the part it is joined to. Every request sent into it fails with nowhere to go.`,
+      fix:
+        to.kind === 'cron'
+          ? 'Delete the line, and draw one out of it to what it should start.'
+          : 'Delete the line, and draw one from the autoscaler to the part it should resize.',
+      recipe: to.kind === 'autoscaler' ? 'autoscaling' : undefined,
+    });
   }
 
   /* ---- a queue nobody reads ---- */

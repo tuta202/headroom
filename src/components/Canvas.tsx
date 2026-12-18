@@ -127,6 +127,7 @@ import { glanceLayout, glanceScale, nodeHitPad } from './glance';
 import type { GlanceLayout } from './glance';
 import { useSettledHealthMap } from './settledHealth';
 import { serialiseSvg } from '../imageExport';
+import { wiringBetween } from '../learn/wiring';
 import { TrafficDots, TrafficKey, type DotWire } from './TrafficDots';
 import { markOffset, midLeg, type MidLeg } from './edgeMarks';
 import { EDGE_OUTCOME_SLOTS, EO_FIRST, EO_LOST, EO_RETRY } from '../sim/edgeOutcomes';
@@ -790,6 +791,8 @@ export function readoutFor(
   cfg: NodeConfig,
   backlog = 0,
   route: RouteStats | null = null,
+  /** An autoscaler's target by name: null when nothing is drawn from it, undefined when the caller does not know. */
+  watch?: string | null,
 ): Readout {
   const util = clamp(s.utilization, 0, 1);
   const losing = s.shedRate + s.timeoutRate > 0;
@@ -992,8 +995,25 @@ export function readoutFor(
          version put the phase word in the value slot AND a "scaling up" label
          beside it, which overlapped into mush at real fleet sizes. */
       const phase = s.scalePhase ?? 'idle';
+      // Nothing drawn from it yet: say so on the node, not only in the inspector.
+      if (watch === null) {
+        return {
+          primary: { value: '-', label: 'not wired' },
+          a: { value: '', label: '' },
+          b: { value: '', label: '' },
+          load: 0,
+          health: 'warn',
+          spark: 0,
+          sparkUnit: true,
+          losing: false,
+        };
+      }
+      const named =
+        watch === undefined
+          ? 'watching'
+          : `of ${watch.length > 12 ? `${watch.slice(0, 11)}…` : watch}`;
       return {
-        primary: { value: formatPct(watched), label: 'watching' },
+        primary: { value: formatPct(watched), label: named },
         a: { value: `${have}/${want}`, label: 'running' },
         b: { value: '', label: phase },
         load: drift,
@@ -3198,7 +3218,11 @@ const WaitingLine = memo(function WaitingLine({
  * ------------------------------------------------------------------ */
 
 /** Why a node cannot be the target of the link currently in flight. */
-type LinkRole = 'none' | 'source' | 'valid' | 'invalid';
+/** What the colours on the nodes mean while a wire is in flight. */
+const WIRE_KEY =
+  'Green: seen in examples · Dashed: not seen · Faded: breaks or does nothing';
+
+type LinkRole = 'none' | 'source' | 'valid' | 'unusual' | 'poor' | 'invalid';
 
 interface NodeViewProps {
   node: SimNode;
@@ -3257,6 +3281,8 @@ interface NodeViewProps {
    * Absent or 'none' draws no line bar.
    */
   line?: LineState;
+  /** An autoscaler's target by name; null when nothing is drawn from it. */
+  watch?: string | null;
 }
 
 /**
@@ -3293,8 +3319,11 @@ export const NodeView = memo(function NodeView({
   breakMark,
   violationMark,
   line = 'none',
+  watch,
 }: NodeViewProps) {
-  const live = stats ? readoutFor(node.kind, stats, node.config, backlog, route) : null;
+  const live = stats
+    ? readoutFor(node.kind, stats, node.config, backlog, route, watch)
+    : null;
   const readout = live && fault === 'crash' ? downReadout(live) : live;
   // A faulted node is never reported as healthy, whatever its metrics say.
   const health: Health = fault
@@ -7479,11 +7508,23 @@ export default function Canvas({
   const linkFrom = link ? link.from : pendingLink;
   const previewFrom = linkFrom ? nodeById.get(linkFrom) : undefined;
   const previewPort = previewFrom ? outPort(previewFrom) : null;
+  const fromKind = previewFrom?.kind ?? null;
 
   /**
    * Per-node role in the live link. Precomputed so NodeView receives a plain
    * string and stays memo-stable for every node not involved.
    */
+  /** What each autoscaler is joined to, by name: null when no line leaves it. */
+  const watchById = useMemo(() => {
+    const m = new Map<string, string | null>();
+    for (const n of topology.nodes) {
+      if (n.kind !== 'autoscaler') continue;
+      const e = topology.edges.find((x) => x.from === n.id);
+      m.set(n.id, e ? (nodeById.get(e.to)?.label ?? null) : null);
+    }
+    return m;
+  }, [topology.nodes, topology.edges, nodeById]);
+
   const linkRoles = useMemo(() => {
     const m = new Map<string, LinkRole>();
     if (!linkFrom) return m;
@@ -7493,10 +7534,17 @@ export default function Canvas({
         continue;
       }
       const dup = topology.edges.some((e) => e.from === linkFrom && e.to === n.id);
-      m.set(n.id, dup ? 'invalid' : 'valid');
+      if (dup) {
+        m.set(n.id, 'invalid');
+        continue;
+      }
+      // Still droppable: the engine takes any wire. The colour says what the
+      // examples and the simulator show about this pair (see learn/wiring.ts).
+      const fit = fromKind ? wiringBetween(fromKind, n.kind).fit : 'seen';
+      m.set(n.id, fit === 'seen' ? 'valid' : fit === 'unseen' ? 'unusual' : 'poor');
     }
     return m;
-  }, [linkFrom, topology.nodes, topology.edges]);
+  }, [linkFrom, fromKind, topology.nodes, topology.edges]);
 
   /**
    * Ruled grid. 32px minor, 128px major — a ruled field reads as a workspace,
@@ -7698,6 +7746,7 @@ export default function Canvas({
                   breakMark={breakMarks?.get(n.id)}
                   violationMark={violationMarks?.get(n.id)}
                   line={lineById.get(n.id)}
+                  watch={watchById.get(n.id)}
                 />
               ))}
             </g>
@@ -7967,11 +8016,31 @@ export default function Canvas({
         <p className="cv-hint" role="status">
           {keyLink
             ? keyLink.to
-              ? `Connect ${keyLink.from.label} to ${keyLink.to.label}. Arrows pick, Enter connects, Esc cancels.`
+              ? `Connect ${keyLink.from.label} to ${keyLink.to.label}. Arrows pick, Enter connects, Esc cancels.${(() => {
+                  const w = wiringBetween(keyLink.from.kind, keyLink.to.kind);
+                  return w.fit === 'breaks' || w.fit === 'idle' ? ` ${w.why}` : '';
+                })()}`
               : `${keyLink.from.label} already connects to everything. Esc to close.`
             : coarsePointer
               ? 'Tap a component to connect'
-              : 'Click a component to connect · Esc to cancel'}
+              : `Click a component to connect · Esc to cancel · ${WIRE_KEY}`}
+        </p>
+      )}
+
+      {/* While a wire is being dragged: what the pair under it comes to. The
+          colours on the nodes are the answer for all of them at once; this
+          says why for the one the pointer is over. Visual only: a keyboard
+          link has its own spoken line above. */}
+      {link !== null && pendingLink === null && (
+        <p className="cv-hint" aria-hidden="true">
+          {link.over && previewFrom
+            ? !canLink(link.from, link.over)
+              ? 'Already connected: releasing here adds no second line.'
+              : wiringBetween(
+                  previewFrom.kind,
+                  nodeById.get(link.over)?.kind ?? previewFrom.kind,
+                ).why
+            : WIRE_KEY}
         </p>
       )}
 
@@ -7998,6 +8067,7 @@ export default function Canvas({
           shortcuts dialog already expose to assistive tech, and its churn on
           selection would be noise there. */}
       {pendingLink === null &&
+        link === null &&
         tool === null &&
         topology.nodes.length > 0 &&
         !renameNode && (

@@ -374,8 +374,9 @@ describe('what the rows do', () => {
     mount();
     hold(node('mine-client'));
     click(row('Connect to…'));
-    expect(document.querySelector('.cv-hint')?.textContent).toBe(
-      'Click a component to connect · Esc to cancel',
+    // the colours' key follows the instruction
+    expect(document.querySelector('.cv-hint')?.textContent).toMatch(
+      /^Click a component to connect · Esc to cancel · Green: seen in examples/,
     );
     click(node('mine-db'));
     expect(edgeHit('mine-client->mine-db')).not.toBeNull();

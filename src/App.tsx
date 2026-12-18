@@ -5180,6 +5180,14 @@ export default function App() {
     return { others, stopped: selectedLoopStops };
   }, [selectedLoopIds, selectedNode, selectedLoopStops, topology]);
 
+  // An autoscaler's panel names the part it watches, not that part's id.
+  const selectedWatchedName = useMemo<string | undefined>(() => {
+    if (selectedNode?.kind !== 'autoscaler') return undefined;
+    // From the lines drawn, as the canvas reads them, so it is right before the first tick.
+    const line = topology.edges.find((e) => e.from === selectedNode.id);
+    return line ? topology.nodes.find((n) => n.id === line.to)?.label : undefined;
+  }, [selectedNode, topology]);
+
   // Each reader group of a stream, named by the part it delivers to.
   const selectedReaders = useMemo<readonly string[] | undefined>(
     () =>
@@ -6278,6 +6286,7 @@ export default function App() {
             onCopy={handleCopySelection}
             loop={selectedLoop}
             readers={selectedReaders}
+            watchedName={selectedWatchedName}
           />
           <PanelResizer
             edge="right"

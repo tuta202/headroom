@@ -1088,6 +1088,42 @@ const NODE_H = 88;
  *    traffic the CDN was absorbing.
  * ------------------------------------------------------------------ */
 
+const edgeCompute: Topology = {
+  nodes: [
+    node('client', 'client', 'Client', COL(0), ROW(1), { rps: 300, timeoutMs: 2000 }),
+    node('edge', 'edgecompute', 'Edge function', COL(1), ROW(1), {
+      capacity: 64,
+      serviceMs: 1,
+      serviceCv: 0.3,
+      queueLimit: 512,
+      edgeShare: 0.6,
+      cpuMsCap: 2,
+    }),
+    node('origin', 'service', 'Origin Server', COL(2), ROW(1), {
+      capacity: 6,
+      serviceMs: 20,
+      serviceCv: 0.6,
+      queueLimit: 64,
+    }),
+    node('db', 'db', 'Database', COL(3), ROW(1), {
+      capacity: 8,
+      serviceMs: 10,
+      serviceCv: 0.6,
+      queueLimit: 64,
+    }),
+  ],
+  edges: [edge('client', 'edge'), edge('edge', 'origin'), edge('origin', 'db')],
+  annotations: [
+    note(
+      'ec-note-share',
+      40,
+      320,
+      'The origin can take a little under 200 a second. The edge function answers 60 percent of the requests itself, so the origin sees about 120 of the roughly 295 that arrive and nothing fails. Set the share to 0 and about a third of requests fail. Or give the function more than its 2 ms CPU budget: the share drains away the same way.',
+      340,
+    ),
+  ],
+};
+
 const cdnOrigin: Topology = {
   nodes: [
     node('client', 'client', 'Client', COL(0), ROW(1), { rps: 400, timeoutMs: 2000 }),
@@ -4305,6 +4341,14 @@ export const PRESETS: Preset[] = [
     description:
       'The CDN answers most requests at the edge, so only a trickle reaches the origin. Drop the hit rate and watch the origin melt.',
     topology: cdnOrigin,
+  },
+  {
+    id: 'edge-compute',
+    name: 'Edge compute',
+    tagline: 'Answering some requests before they reach you',
+    description:
+      'A function at the edge answers the share of requests it can handle on its own, so the origin only sees the rest. Raise its CPU cost past the budget and that share drains away.',
+    topology: edgeCompute,
   },
   {
     id: 'rate-limited-api',
